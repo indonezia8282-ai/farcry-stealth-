@@ -17,7 +17,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
-          gradle-version: '8.5'
+          gradle-version: '8.1.1'
       - name: Build Mod
         run: gradle build
       - name: Upload Mod JAR
