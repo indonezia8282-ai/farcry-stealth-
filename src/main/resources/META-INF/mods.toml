@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="farcry_stealth"
+version="1.0.0"
+displayName="FarCry Stealth"
+description='''
+130-degree cone of vision, grass concealment, crawling on C, backstab crits, last-known-position search, and detection indicators.
+'''
+
+[[dependencies.farcry_stealth]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.farcry_stealth]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1,1.21)"
+    ordering="NONE"
+    side="BOTH"
