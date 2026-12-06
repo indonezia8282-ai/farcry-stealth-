@@ -86,7 +86,8 @@ public class FarCryStealthMod {
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
             modEventBus.addListener(ClientEvents::registerKeys);
-            modEventBus.addListener(ClientEvents::registerOverlays);
+            modEventBus.addListener(ClientEvents::onRenderGui);
+
             MinecraftForge.EVENT_BUS.register(ClientEvents.class);
         }
     }
