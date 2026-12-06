@@ -113,7 +113,7 @@ public class FarCryStealthMod {
         return !nbt.contains("silencer") && !nbt.contains("suppressor") && !nbt.contains("muffler");
     }
 
-            public static void handleServerGunshot(ServerPlayer shooter) {
+               public static void handleServerGunshot(ServerPlayer shooter) {
         if (shooter == null || !isHoldingUnsilencedTaczGun(shooter)) return;
         ServerLevel level = shooter.serverLevel();
         Vec3 pos = shooter.position();
@@ -126,8 +126,54 @@ public class FarCryStealthMod {
             MobStealthData data = SERVER_MOB_DATA.computeIfAbsent(mob.getUUID(), k -> new MobStealthData());
             data.lastKnownPos = pos;
             data.investigateTicks = 120;
-            if (data.state = 0.4226;
+            if (data.state < 2) {
+                data.state = 1;
+                data.suspicion = Math.max(data.suspicion, 85);
+                mob.getLookControl().setLookAt(pos.x, pos.y + 1.0, pos.z, 30.0F, 30.0F);
+                mob.getNavigation().moveTo(pos.x, pos.y, pos.z, 1.25);
+            }
+        }
     }
+    @SubscribeEvent
+    public void onBulletSpawn(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide()) return;
+        Entity entity = event.getEntity();
+        ResourceLocation typeKey = ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
+        if (typeKey != null && typeKey.toString().toLowerCase(Locale.ROOT).contains("bullet")) {
+            Player nearest = event.getLevel().getNearestPlayer(entity, 3.0);
+            if (nearest instanceof ServerPlayer serverPlayer) {
+                handleServerGunshot(serverPlayer);
+            }
+        }
+    }
+
+    public static boolean isPlayerInGrass(Player player) {
+        Level level = player.level();
+        BlockPos feetPos = player.blockPosition();
+        BlockPos headPos = BlockPos.containing(player.getX(), player.getEyeY(), player.getZ());
+        return isConcealingBlock(level.getBlockState(feetPos)) || isConcealingBlock(level.getBlockState(headPos))
+                || isConcealingBlock(level.getBlockState(feetPos.below()));
+    }
+
+    private static boolean isConcealingBlock(BlockState state) {
+        Block b = state.getBlock();
+        return b instanceof TallGrassBlock || b instanceof DoublePlantBlock ||
+               b == Blocks.GRASS || b == Blocks.TALL_GRASS || b == Blocks.FERN || b == Blocks.LARGE_FERN ||
+               b == Blocks.SWEET_BERRY_BUSH || b == Blocks.VINE || b == Blocks.SEAGRASS || b == Blocks.TALL_SEAGRASS;
+    }
+
+    public static boolean isWithinVisionCone(Mob mob, Entity target) {
+        float headYawRad = mob.getYHeadRot() * Mth.DEG_TO_RAD;
+        Vec3 mobLookFlat = new Vec3(-Math.sin(headYawRad), 0, Math.cos(headYawRad)).normalize();
+
+        Vec3 toTarget = target.position().subtract(mob.position());
+        Vec3 toTargetFlat = new Vec3(toTarget.x, 0, toTarget.z).normalize();
+
+        if (mobLookFlat.lengthSqr() < 0.001 || toTargetFlat.lengthSqr() < 0.001) return true;
+        double dot = mobLookFlat.dot(toTargetFlat);
+        return dot >= 0.4226;
+    }
+
 
 
 
