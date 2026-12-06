@@ -12,7 +12,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -30,7 +29,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.TallGrassBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -41,7 +39,6 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.RenderLivingEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -55,6 +52,7 @@ import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraftforge.registries.ForgeRegistries;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
@@ -74,7 +72,6 @@ public class FarCryStealthMod {
 
     private static final Map<UUID, MobStealthData> SERVER_MOB_DATA = new HashMap<>();
     private static final Map<UUID, Boolean> CRAWLING_PLAYERS = new HashMap<>();
-    private static final Map<UUID, Long> RECENT_LOUD_SOUND = new HashMap<>();
 
     public static final Map<Integer, Integer> CLIENT_MOB_STATE = new HashMap<>();
     public static final List<DetectionArcData> CLIENT_ARCS = new ArrayList<>();
@@ -100,66 +97,16 @@ public class FarCryStealthMod {
         CHANNEL.registerMessage(id++, SyncDetectionPacket.class, SyncDetectionPacket::encode, SyncDetectionPacket::decode, SyncDetectionPacket::handle);
     }
 
-    private boolean isLoudGunshot(String soundName, float volume) {
-        String lower = soundName.toLowerCase(Locale.ROOT);
-        // Игнорируем выстрелы с глушителем
-        if (lower.contains("silence") || lower.contains("suppress") || lower.contains("muffler") || lower.contains("quiet")) {
-            return false;
-        }
-        return lower.contains("tacz") && (lower.contains("shoot") || lower.contains("fire") || lower.contains("shot") || lower.contains("gun"))
-                || lower.contains("explode")
-                || volume >= 1.8F;
+    private static boolean isHoldingUnsilencedTaczGun(Player player) {
+        var stack = player.getMainHandItem();
+        if (stack.isEmpty()) return false;
+        ResourceLocation key = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (key == null || !key.toString().toLowerCase(Locale.ROOT).contains("tacz")) return false;
+        if (!stack.hasTag()) return true;
+        String nbt = stack.getTag().toString().toLowerCase(Locale.ROOT);
+        return !nbt.contains("silencer") && !nbt.contains("suppressor") && !nbt.contains("muffler");
     }
 
-    private void alertMobsToSound(Level level, Vec3 soundPos) {
-        if (!(level instanceof ServerLevel serverLevel)) return;
-
-        // Запоминаем время громкого выстрела для ближайших игроков
-        for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
-            if (player.level() == serverLevel && player.distanceToSqr(soundPos) <= 64.0) {
-                RECENT_LOUD_SOUND.put(player.getUUID(), serverLevel.getGameTime());
-            }
-        }
-
-        // Отправляем всех враждебных мобов в радиусе 48 блоков проверять точку выстрела
-        double hearRadius = 48.0;
-        AABB area = new AABB(soundPos.x - hearRadius, soundPos.y - 24.0, soundPos.z - hearRadius,
-                             soundPos.x + hearRadius, soundPos.y + 24.0, soundPos.z + hearRadius);
-
-        for (Mob mob : serverLevel.getEntitiesOfClass(Mob.class, area)) {
-            if (!(mob instanceof Enemy)) continue;
-            if (mob.distanceToSqr(soundPos) > hearRadius * hearRadius) continue;
-
-            MobStealthData data = SERVER_MOB_DATA.computeIfAbsent(mob.getUUID(), k -> new MobStealthData());
-            data.lastKnownPos = soundPos;
-            data.investigateTicks = 120; // 6 секунд моб будет активно идти и проверять точку выстрела
-
-            if (data.state < 2) {
-                data.state = 1;
-                data.suspicion = Math.max(data.suspicion, 85);
-                mob.getLookControl().setLookAt(soundPos.x, soundPos.y + 1.0, soundPos.z, 30.0F, 30.0F);
-                mob.getNavigation().moveTo(soundPos.x, soundPos.y, soundPos.z, 1.25);
-            }
-        }
-    }
-
-    @SubscribeEvent
-    public void onSoundAtPosition(PlayLevelSoundEvent.AtPosition event) {
-        if (event.getLevel().isClientSide() || event.getSound() == null) return;
-        String soundName = event.getSound().get().getLocation().toString();
-        if (isLoudGunshot(soundName, event.getOriginalVolume())) {
-            alertMobsToSound(event.getLevel(), event.getPosition());
-        }
-    }
-
-    @SubscribeEvent
-    public void onSoundAtEntity(PlayLevelSoundEvent.AtEntity event) {
-        if (event.getLevel().isClientSide() || event.getSound() == null || event.getEntity() == null) return;
-        String soundName = event.getSound().get().getLocation().toString();
-        if (isLoudGunshot(soundName, event.getOriginalVolume())) {
-            alertMobsToSound(event.getLevel(), event.getEntity().position());
-        }
-    }
     public static boolean isPlayerInGrass(Player player) {
         Level level = player.level();
         BlockPos feetPos = player.blockPosition();
@@ -195,7 +142,6 @@ public class FarCryStealthMod {
         ));
         return result.getType() == HitResult.Type.MISS;
     }
-
     @SubscribeEvent
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
@@ -217,34 +163,27 @@ public class FarCryStealthMod {
         MobStealthData data = SERVER_MOB_DATA.computeIfAbsent(mob.getUUID(), k -> new MobStealthData());
         if (data.state == 2) return;
 
+        // Если TACZ-Sound Attracts Zombies уже отправил моба на звук (активен путь навигации)
+        // и у игрока оружие TACZ без глушителя — не мешаем ему!
+        if (mob.getNavigation().isInProgress() && isHoldingUnsilencedTaczGun(player)) {
+            data.lastKnownPos = player.position();
+            data.investigateTicks = 120;
+            if (hasDirectLineOfSight(mob, player)) {
+                data.state = 2;
+                data.suspicion = 100;
+            } else {
+                data.state = 1;
+                data.suspicion = Math.max(data.suspicion, 85);
+                event.setCanceled(true);
+            }
+            return;
+        }
+
         boolean inCone = isWithinVisionCone(mob, player);
         boolean canSee = hasDirectLineOfSight(mob, player);
         boolean isSneaking = player.isCrouching() || CRAWLING_PLAYERS.getOrDefault(player.getUUID(), false);
         boolean inGrass = isPlayerInGrass(player);
         double dist = mob.distanceTo(player);
-
-        // Если TACZ-Sound Attracts Zombies пытается навести моба на игрока после выстрела:
-        // Если моб видит игрока — сразу в бой; если не видит — отправляем проверять точку выстрела!
-        long lastLoud = RECENT_LOUD_SOUND.getOrDefault(player.getUUID(), 0L);
-        if (mob.level().getGameTime() - lastLoud <= 100) {
-            if (canSee && !(inGrass && isSneaking && dist > 2.5)) {
-                data.state = 2;
-                data.suspicion = 100;
-                data.lastKnownPos = player.position();
-                data.lostSightTicks = 0;
-                return;
-            } else {
-                data.state = 1;
-                data.suspicion = Math.max(data.suspicion, 85);
-                if (data.lastKnownPos == null) {
-                    data.lastKnownPos = player.position();
-                }
-                data.investigateTicks = 120;
-                mob.getNavigation().moveTo(data.lastKnownPos.x, data.lastKnownPos.y, data.lastKnownPos.z, 1.25);
-                event.setCanceled(true);
-                return;
-            }
-        }
 
         if (!inCone || !canSee) {
             event.setCanceled(true);
@@ -327,11 +266,9 @@ public class FarCryStealthMod {
                             mob.getNavigation().moveTo(data.lastKnownPos.x, data.lastKnownPos.y, data.lastKnownPos.z, 1.2);
                         }
 
-                        // Пока моб идет проверять звук выстрела, подозрение не спадает мгновенно
                         if (data.investigateTicks > 0) {
                             data.investigateTicks -= 2;
                             if (data.lastKnownPos != null && mob.distanceToSqr(data.lastKnownPos) <= 4.0) {
-                                // Дошел до точки звука — начинает оглядываться и постепенно успокаиваться
                                 data.investigateTicks = 0;
                             }
                         } else {
@@ -353,7 +290,6 @@ public class FarCryStealthMod {
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncDetectionPacket(arcs));
         }
     }
-
     @SubscribeEvent
     public void onBackstab(LivingHurtEvent event) {
         if (!(event.getSource().getEntity() instanceof Player player)) return;
