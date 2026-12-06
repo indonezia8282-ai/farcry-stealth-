@@ -111,6 +111,7 @@ public class FarCryStealthMod {
             }
         }
     }
+
     public static boolean isPlayerInGrass(Player player) {
         Level level = player.level();
         BlockPos feetPos = player.blockPosition();
@@ -127,8 +128,9 @@ public class FarCryStealthMod {
     }
 
     public static boolean isWithinVisionCone(Mob mob, Entity target) {
-        Vec3 mobLook = mob.getLookAngle();
-        Vec3 mobLookFlat = new Vec3(mobLook.x, 0, mobLook.z).normalize();
+        float headYawRad = mob.getYHeadRot() * Mth.DEG_TO_RAD;
+        Vec3 mobLookFlat = new Vec3(-Math.sin(headYawRad), 0, Math.cos(headYawRad)).normalize();
+
         Vec3 toTarget = target.position().subtract(mob.position());
         Vec3 toTargetFlat = new Vec3(toTarget.x, 0, toTarget.z).normalize();
 
@@ -145,7 +147,6 @@ public class FarCryStealthMod {
         ));
         return result.getType() == HitResult.Type.MISS;
     }
-
     @SubscribeEvent
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
@@ -271,6 +272,7 @@ public class FarCryStealthMod {
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncDetectionPacket(arcs));
         }
     }
+
     @SubscribeEvent
     public void onBackstab(LivingHurtEvent event) {
         if (!(event.getSource().getEntity() instanceof Player player)) return;
@@ -362,7 +364,6 @@ public class FarCryStealthMod {
             ctx.get().setPacketHandled(true);
         }
     }
-
     public static class ClientEvents {
         public static final KeyMapping CRAWL_KEY = new KeyMapping("key.farcry_stealth.crawl", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, "key.categories.movement");
         public static final KeyMapping VISION_DEBUG_KEY = new KeyMapping("key.farcry_stealth.vision_debug", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, "key.categories.movement");
@@ -431,11 +432,14 @@ public class FarCryStealthMod {
             BufferBuilder buffer = tesselator.getBuilder();
             Matrix4f matrix = poseStack.last().pose();
 
+            float partialTick = event.getPartialTick();
+
             buffer.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
             for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(32.0))) {
                 if (!(entity instanceof Mob mob) || !(mob instanceof Enemy)) continue;
                 double range = mob.getAttributeValue(Attributes.FOLLOW_RANGE);
-                float yaw = mob.getYRot() * Mth.DEG_TO_RAD;
+                float headYaw = Mth.rotLerp(partialTick, mob.yHeadRotO, mob.yHeadRot);
+                float yaw = headYaw * Mth.DEG_TO_RAD;
                 float halfAngle = 65.0F * Mth.DEG_TO_RAD;
 
                 double x0 = mob.getX();
