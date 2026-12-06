@@ -113,7 +113,7 @@ public class FarCryStealthMod {
         return !nbt.contains("silencer") && !nbt.contains("suppressor") && !nbt.contains("muffler");
     }
 
-    public static void handleServerGunshot(ServerPlayer shooter) {
+        public static void handleServerGunshot(ServerPlayer shooter) {
         if (shooter == null || !isHoldingUnsilencedTaczGun(shooter)) return;
         ServerLevel level = shooter.serverLevel();
         Vec3 pos = shooter.position();
