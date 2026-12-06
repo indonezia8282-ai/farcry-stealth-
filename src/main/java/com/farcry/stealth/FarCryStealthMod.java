@@ -187,15 +187,11 @@ public class FarCryStealthMod {
                         mob.setTarget(player);
                     }
                 } else {
-                    // Не мешаем Zombie Awareness, если моб бежит на звук выстрела без прямой цели
-                    if (mob.getTarget() == player && data.state == 0) {
-                        mob.setTarget(null);
-                    }
-
+                 
                     if (data.state == 2) {
                         data.lostSightTicks += 4;
                         if (data.lostSightTicks >= 20) {
-                            mob.setTarget(null);
+                           
                             data.state = 1;
                             data.suspicion = 80;
                             if (data.lastKnownPos != null) {
