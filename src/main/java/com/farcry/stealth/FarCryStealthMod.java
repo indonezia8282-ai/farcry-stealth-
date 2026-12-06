@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -31,11 +32,10 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
-import net.minecraftforge.client.event.RenderNameTagEvent;
+import net.minecraftforge.client.event.RenderLivingEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -123,6 +123,7 @@ public class FarCryStealthMod {
         ));
         return result.getType() == HitResult.Type.MISS;
     }
+
     @SubscribeEvent
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
@@ -134,31 +135,6 @@ public class FarCryStealthMod {
             player.setForcedPose(null);
         }
     }
-
-    @SubscribeEvent
-    public void onTargetChange(LivingChangeTargetEvent event) {
-        if (!(event.getEntity() instanceof Mob mob) || !(mob instanceof Enemy)) return;
-        if (!(event.getNewTarget() instanceof Player player)) return;
-        if (player.isCreative() || player.isSpectator()) return;
-
-        MobStealthData data = SERVER_MOB_DATA.computeIfAbsent(mob.getUUID(), k -> new MobStealthData());
-        if (data.state == 2 && hasDirectLineOfSight(mob, player)) return;
-
-        boolean inCone = isWithinVisionCone(mob, player);
-        boolean canSee = hasDirectLineOfSight(mob, player);
-        boolean hiddenInGrass = isPlayerInGrass(player) && (player.isCrouching() || CRAWLING_PLAYERS.getOrDefault(player.getUUID(), false));
-        double dist = mob.distanceTo(player);
-
-        if (hiddenInGrass && dist > 3.0) {
-            event.setCanceled(true);
-            return;
-        }
-
-        if (!inCone || !canSee) {
-            event.setCanceled(true);
-        }
-    }
-
     @SubscribeEvent
     public void onLevelTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.level.isClientSide) return;
@@ -211,6 +187,11 @@ public class FarCryStealthMod {
                         mob.setTarget(player);
                     }
                 } else {
+                    // Не мешаем Zombie Awareness, если моб бежит на звук выстрела без прямой цели
+                    if (mob.getTarget() == player && data.state == 0) {
+                        mob.setTarget(null);
+                    }
+
                     if (data.state == 2) {
                         data.lostSightTicks += 4;
                         if (data.lostSightTicks >= 20) {
@@ -247,6 +228,7 @@ public class FarCryStealthMod {
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncIndicatorPacket(-1, 0, maxHudState));
         }
     }
+
     @SubscribeEvent
     public void onBackstab(LivingHurtEvent event) {
         if (!(event.getSource().getEntity() instanceof Player player)) return;
@@ -334,7 +316,7 @@ public class FarCryStealthMod {
         }
 
         @SubscribeEvent
-        public static void onRenderNameTag(RenderNameTagEvent event) {
+        public static void onRenderLivingPost(RenderLivingEvent.Post<?, ?> event) {
             if (!(event.getEntity() instanceof Mob mob)) return;
             Integer state = CLIENT_MOB_STATE.get(mob.getId());
             if (state == null || state == 0) return;
@@ -343,19 +325,19 @@ public class FarCryStealthMod {
             poseStack.pushPose();
             poseStack.translate(0.0D, mob.getBbHeight() + 0.65D, 0.0D);
             poseStack.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
-            poseStack.scale(-0.04F, -0.04F, 0.04F);
+            poseStack.scale(-0.045F, -0.045F, 0.045F);
 
             Component symbol = state == 2
                     ? Component.literal("!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
                     : Component.literal("?").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD);
 
-            var font = Minecraft.getInstance().font;
+            Font font = Minecraft.getInstance().font;
             float x = -font.width(symbol) / 2.0F;
-            font.drawInBatch(symbol, x, 0, 0xFFFFFF, false, poseStack.last().pose(), event.getMultiBufferSource(), net.minecraft.client.gui.Font.DisplayMode.NORMAL, 0, event.getPackedLight());
+            font.drawInBatch(symbol, x, 0, 0xFFFFFF, false, poseStack.last().pose(), event.getMultiBufferSource(), Font.DisplayMode.NORMAL, 0, event.getPackedLight());
             poseStack.popPose();
         }
 
-        public static void registerOverlays(RegisterGuiOverlaysEvent event) {
+              public static void registerOverlays(RegisterGuiOverlaysEvent event) {
             event.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(), "stealth_hud", (gui, guiGraphics, partialTick, screenWidth, screenHeight) -> {
                 Minecraft mc = Minecraft.getInstance();
                 if (mc.player == null || mc.options.hideGui) return;
@@ -364,7 +346,7 @@ public class FarCryStealthMod {
                 int y = screenHeight / 2 + 16;
 
                 if (CLIENT_HUD_STATE == 2) {
-                    guiGraphics.drawCenteredString(mc.font, Component.literal("[ ! ЗАМЕЧЕН ! ]").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), x, y, 0xFF5555);
+                    guiGraphics.drawCenteredString(mc.font, Component.literal("[ ЗАМЕЧЕН ]").withStyle(ChatFormatting.RED, ChatFormatting.BOLD), x, y, 0xFF5555);
                 } else if (CLIENT_HUD_STATE == 1) {
                     guiGraphics.drawCenteredString(mc.font, Component.literal("[ ? ПОДОЗРЕНИЕ ? ]").withStyle(ChatFormatting.YELLOW), x, y, 0xFFFF55);
                 } else if (mc.player.isCrouching() || CLIENT_IS_CRAWLING) {
@@ -375,3 +357,4 @@ public class FarCryStealthMod {
         }
     }
 }
+
