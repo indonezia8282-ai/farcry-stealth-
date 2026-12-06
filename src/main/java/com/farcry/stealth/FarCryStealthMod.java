@@ -43,6 +43,7 @@ import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -125,40 +126,7 @@ public class FarCryStealthMod {
             MobStealthData data = SERVER_MOB_DATA.computeIfAbsent(mob.getUUID(), k -> new MobStealthData());
             data.lastKnownPos = pos;
             data.investigateTicks = 120;
-            if (data.state < 2) {
-                data.state = 1;
-                data.suspicion = Math.max(data.suspicion, 85);
-                mob.getLookControl().setLookAt(pos.x, pos.y + 1.0, pos.z, 30.0F, 30.0F);
-                mob.getNavigation().moveTo(pos.x, pos.y, pos.z, 1.25);
-            }
-        }
-    }
-
-    public static boolean isPlayerInGrass(Player player) {
-        Level level = player.level();
-        BlockPos feetPos = player.blockPosition();
-        BlockPos headPos = BlockPos.containing(player.getX(), player.getEyeY(), player.getZ());
-        return isConcealingBlock(level.getBlockState(feetPos)) || isConcealingBlock(level.getBlockState(headPos))
-                || isConcealingBlock(level.getBlockState(feetPos.below()));
-    }
-
-    private static boolean isConcealingBlock(BlockState state) {
-        Block b = state.getBlock();
-        return b instanceof TallGrassBlock || b instanceof DoublePlantBlock ||
-               b == Blocks.GRASS || b == Blocks.TALL_GRASS || b == Blocks.FERN || b == Blocks.LARGE_FERN ||
-               b == Blocks.SWEET_BERRY_BUSH || b == Blocks.VINE || b == Blocks.SEAGRASS || b == Blocks.TALL_SEAGRASS;
-    }
-
-    public static boolean isWithinVisionCone(Mob mob, Entity target) {
-        float headYawRad = mob.getYHeadRot() * Mth.DEG_TO_RAD;
-        Vec3 mobLookFlat = new Vec3(-Math.sin(headYawRad), 0, Math.cos(headYawRad)).normalize();
-
-        Vec3 toTarget = target.position().subtract(mob.position());
-        Vec3 toTargetFlat = new Vec3(toTarget.x, 0, toTarget.z).normalize();
-
-        if (mobLookFlat.lengthSqr() < 0.001 || toTargetFlat.lengthSqr() < 0.001) return true;
-        double dot = mobLookFlat.dot(toTargetFlat);
-        return dot >= 0.4226;
+            if (data.state = 0.4226;
     }
 
     public static boolean hasDirectLineOfSight(Mob mob, Entity target) {
@@ -169,6 +137,7 @@ public class FarCryStealthMod {
         ));
         return result.getType() == HitResult.Type.MISS;
     }
+
     @SubscribeEvent
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
