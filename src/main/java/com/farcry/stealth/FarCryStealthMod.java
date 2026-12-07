@@ -600,7 +600,8 @@ return result.getType() == HitResult.Type.MISS;
                 CLIENT_IS_CRAWLING = !CLIENT_IS_CRAWLING;
                 CHANNEL.sendToServer(new CrawlPacket(CLIENT_IS_CRAWLING));
             }
-           
+              }
+             
         @SubscribeEvent
         public static void onRenderLivingPost(RenderLivingEvent.Post<?, ?> event) {
             if (!(event.getEntity() instanceof Mob mob) || !mob.isAlive()) return;
