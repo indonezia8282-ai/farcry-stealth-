@@ -566,12 +566,12 @@ return result.getType() == HitResult.Type.MISS;
     }
     public static class ClientEvents {
         public static final KeyMapping CRAWL_KEY = new KeyMapping("key.farcry_stealth.crawl", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, "key.categories.movement");
-        public static final KeyMapping VISION_DEBUG_KEY = new KeyMapping("key.farcry_stealth.vision_debug", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, "key.categories.movement");
+       
         private static long lastGunshotSentMs = 0L;
 
         public static void registerKeys(RegisterKeyMappingsEvent event) {
             event.register(CRAWL_KEY);
-            event.register(VISION_DEBUG_KEY);
+           
         }
 
         @SubscribeEvent
@@ -600,15 +600,7 @@ return result.getType() == HitResult.Type.MISS;
                 CLIENT_IS_CRAWLING = !CLIENT_IS_CRAWLING;
                 CHANNEL.sendToServer(new CrawlPacket(CLIENT_IS_CRAWLING));
             }
-            while (VISION_DEBUG_KEY.consumeClick()) {
-                CLIENT_DEBUG_VISION = !CLIENT_DEBUG_VISION;
-                Minecraft mc = Minecraft.getInstance();
-                if (mc.player != null) {
-                    mc.player.displayClientMessage(Component.literal(CLIENT_DEBUG_VISION ? "Радиус обзора мобов: ВКЛ" : "Радиус обзора мобов: ВЫКЛ").withStyle(ChatFormatting.AQUA), true);
-                }
-            }
-        }
-
+           
         @SubscribeEvent
         public static void onRenderLivingPost(RenderLivingEvent.Post<?, ?> event) {
             if (!(event.getEntity() instanceof Mob mob) || !mob.isAlive()) return;
