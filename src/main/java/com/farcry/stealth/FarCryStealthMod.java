@@ -7,9 +7,12 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -19,10 +22,17 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.ZombifiedPiglin;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ArmorMaterials;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -35,6 +45,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
@@ -48,6 +59,7 @@ import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -91,8 +103,13 @@ public class FarCryStealthMod {
         if (FMLEnvironment.dist == Dist.CLIENT) {
             modEventBus.addListener(ClientEvents::registerKeys);
             modEventBus.addListener(ClientEvents::onRenderGui);
-
             MinecraftForge.EVENT_BUS.register(ClientEvents.class);
+
+            // Регистрируем экран настроек в меню Mods -> Config
+            ModLoadingContext.get().registerExtensionPoint(
+                    ConfigScreenHandler.ConfigScreenFactory.class,
+                    () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new StealthConfigScreen(parent))
+            );
         }
     }
 
@@ -101,6 +118,29 @@ public class FarCryStealthMod {
         CHANNEL.registerMessage(id++, CrawlPacket.class, CrawlPacket::encode, CrawlPacket::decode, CrawlPacket::handle);
         CHANNEL.registerMessage(id++, SyncDetectionPacket.class, SyncDetectionPacket::encode, SyncDetectionPacket::decode, SyncDetectionPacket::handle);
         CHANNEL.registerMessage(id++, GunshotPacket.class, GunshotPacket::encode, GunshotPacket::decode, GunshotPacket::handle);
+    }
+
+    // Проверка, носит ли игрок хотя бы один элемент золотой брони (для пиглинов)
+    public static boolean isWearingGoldArmor(Player player) {
+        for (ItemStack armor : player.getArmorSlots()) {
+            if (!armor.isEmpty() && armor.getItem() instanceof ArmorItem armorItem) {
+                if (armorItem.getMaterial() == ArmorMaterials.GOLD) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Проверка, является ли моб пассивным/нейтральным в данный момент (Эндермен, Зомби-пиглин, Пиглин в золоте)
+    public static boolean isPacifiedOrNeutral(Mob mob, Player player) {
+        if (mob instanceof EnderMan || mob instanceof ZombifiedPiglin) {
+            return true;
+        }
+        if (mob instanceof AbstractPiglin && isWearingGoldArmor(player)) {
+            return true;
+        }
+        return false;
     }
 
     private static boolean isHoldingUnsilencedTaczGun(Player player) {
@@ -113,7 +153,7 @@ public class FarCryStealthMod {
         return !nbt.contains("silencer") && !nbt.contains("suppressor") && !nbt.contains("muffler");
     }
 
-               public static void handleServerGunshot(ServerPlayer shooter) {
+    public static void handleServerGunshot(ServerPlayer shooter) {
         if (shooter == null || !isHoldingUnsilencedTaczGun(shooter)) return;
         ServerLevel level = shooter.serverLevel();
         Vec3 pos = shooter.position();
@@ -123,6 +163,9 @@ public class FarCryStealthMod {
         AABB box = new AABB(pos.x - radius, pos.y - 24, pos.z - radius, pos.x + radius, pos.y + 24, pos.z + radius);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, box)) {
             if (!(mob instanceof Enemy) || !mob.isAlive()) continue;
+            // Эндермены, зомби-пиглины и пиглины в золоте не бегут в атаку от выстрела
+            if (isPacifiedOrNeutral(mob, shooter)) continue;
+
             MobStealthData data = SERVER_MOB_DATA.computeIfAbsent(mob.getUUID(), k -> new MobStealthData());
             data.lastKnownPos = pos;
             data.investigateTicks = 120;
@@ -134,6 +177,7 @@ public class FarCryStealthMod {
             }
         }
     }
+
     @SubscribeEvent
     public void onBulletSpawn(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide()) return;
@@ -159,34 +203,26 @@ public class FarCryStealthMod {
         Block b = state.getBlock();
         return b instanceof TallGrassBlock || b instanceof DoublePlantBlock ||
                b == Blocks.GRASS || b == Blocks.TALL_GRASS || b == Blocks.FERN || b == Blocks.LARGE_FERN ||
-               b == Blocks.SWEET_BERRY_BUSH || b == Blocks.VINE || b == Blocks.SEAGRASS || b == Blocks.TALL_SEAGRASS;
-    }
-
-    public static boolean isWithinVisionCone(Mob mob, Entity target) {
-        float headYawRad = mob.getYHeadRot() * Mth.DEG_TO_RAD;
-        Vec3 mobLookFlat = new Vec3(-Math.sin(headYawRad), 0, Math.cos(headYawRad)).normalize();
-
-        Vec3 toTarget = target.position().subtract(mob.position());
-        Vec3 toTargetFlat = new Vec3(toTarget.x, 0, toTarget.z).normalize();
-
-        if (mobLookFlat.lengthSqr() < 0.001 || toTargetFlat.lengthSqr() < 0.001) return true;
-        double dot = mobLookFlat.dot(toTargetFlat);
-        return dot >= 0.4226;
-    }
-
-
-
-
-    public static boolean hasDirectLineOfSight(Mob mob, Entity target) {
-        Vec3 start = mob.getEyePosition();
-        Vec3 end = target.getEyePosition();
-        BlockHitResult result = mob.level().clip(new ClipContext(
-                start, end, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mob
-        ));
-        return result.getType() == HitResult.Type.MISS;
-    }
-
-    @SubscribeEvent
+b == Blocks.SWEET_BERRY_BUSH || b == Blocks.VINE || b == Blocks.SEAGRASS || b == Blocks.TALL_SEAGRASS;
+}
+public static boolean isWithinVisionCone(Mob mob, Entity target) {
+float headYawRad = mob.getYHeadRot() * Mth.DEG_TO_RAD;
+Vec3 mobLookFlat = new Vec3(-Math.sin(headYawRad), 0, Math.cos(headYawRad)).normalize();
+Vec3 toTarget = target.position().subtract(mob.position());
+Vec3 toTargetFlat = new Vec3(toTarget.x, 0, toTarget.z).normalize();
+if (mobLookFlat.lengthSqr() < 0.001 || toTargetFlat.lengthSqr() < 0.001) return true;
+double dot = mobLookFlat.dot(toTargetFlat);
+return dot >= 0.4226;
+}
+public static boolean hasDirectLineOfSight(Mob mob, Entity target) {
+Vec3 start = mob.getEyePosition();
+Vec3 end = target.getEyePosition();
+BlockHitResult result = mob.level().clip(new ClipContext(
+start, end, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mob
+));
+return result.getType() == HitResult.Type.MISS;
+}
+        @SubscribeEvent
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Player player = event.player;
@@ -206,6 +242,17 @@ public class FarCryStealthMod {
 
         MobStealthData data = SERVER_MOB_DATA.computeIfAbsent(mob.getUUID(), k -> new MobStealthData());
         if (data.state == 2) return;
+
+        // Для Эндермена, Зомби-пиглина и Пиглина в золотой броне:
+        // Если ванильный ИИ решил заагриться (посмотрел в глаза Эндермену, ударил пиглина или открыл сундук) —
+        // не отменяем агр и сразу включаем индикатор обнаружения!
+        if (isPacifiedOrNeutral(mob, player)) {
+            data.state = 2;
+            data.suspicion = 100;
+            data.lastKnownPos = player.position();
+            data.lostSightTicks = 0;
+            return;
+        }
 
         boolean inCone = isWithinVisionCone(mob, player);
         boolean canSee = hasDirectLineOfSight(mob, player);
@@ -258,6 +305,29 @@ public class FarCryStealthMod {
                 if (!(entity instanceof Mob mob) || !(mob instanceof Enemy) || !mob.isAlive()) continue;
 
                 MobStealthData data = SERVER_MOB_DATA.computeIfAbsent(mob.getUUID(), k -> new MobStealthData());
+
+                // Особая логика для нейтральных мобов (Эндермен, Зомби-пиглин) и Пиглинов в золоте:
+                // Они не заполняют полоску от простого взгляда, индикатор горит только если они реально в агре!
+                if (isPacifiedOrNeutral(mob, player)) {
+                    boolean isAngryAtPlayer = (mob.getTarget() == player)
+                            || (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()));
+
+                    if (isAngryAtPlayer) {
+                        data.state = 2;
+                        data.suspicion = 100;
+                        data.lastKnownPos = player.position();
+                    } else {
+                        data.state = 0;
+                        data.suspicion = 0;
+                        data.lastKnownPos = null;
+                    }
+
+                    if (mob.isAlive() && data.state > 0) {
+                        arcs.add(new DetectionArcData(mob.getId(), mob.getX(), mob.getZ(), data.suspicion, data.state));
+                    }
+                    continue;
+                }
+
                 double followRange = mob.getAttributeValue(Attributes.FOLLOW_RANGE);
                 double dist = mob.distanceTo(player);
 
@@ -299,7 +369,6 @@ public class FarCryStealthMod {
                     }
                 } else {
                     if (data.state == 2) {
-                        // Мгновенно сбрасываем прямую цель при потере из виду, чтобы моб не вел игрока сквозь стену!
                         if (mob.getTarget() == player) {
                             mob.setTarget(null);
                         }
@@ -341,7 +410,6 @@ public class FarCryStealthMod {
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncDetectionPacket(arcs));
         }
     }
-
     @SubscribeEvent
     public void onBackstab(LivingHurtEvent event) {
         if (!(event.getSource().getEntity() instanceof Player player)) return;
@@ -351,13 +419,11 @@ public class FarCryStealthMod {
         boolean undetected = (data.state < 2);
         boolean behind = !isWithinVisionCone(target, player);
 
-        // Скрытный удар в ближнем бою со спины = урон x3
         if (!event.getSource().isIndirect() && undetected && behind) {
             event.setAmount(event.getAmount() * 3.0F);
             player.level().playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.0F, 1.2F);
         }
 
-        // Если моб выжил после удара или в него попала пуля — он сразу разворачивается на игрока!
         data.state = 2;
         data.suspicion = 100;
         data.lastKnownPos = player.position();
@@ -365,6 +431,7 @@ public class FarCryStealthMod {
         target.getLookControl().setLookAt(player, 180.0F, 180.0F);
         target.setTarget(player);
     }
+
     private static class MobStealthData {
         int state = 0;
         int suspicion = 0;
@@ -456,6 +523,47 @@ public class FarCryStealthMod {
             ctx.get().setPacketHandled(true);
         }
     }
+
+    // Экран настроек мода в меню Mods -> Config
+    public static class StealthConfigScreen extends Screen {
+        private final Screen parent;
+
+        public StealthConfigScreen(Screen parent) {
+            super(Component.literal("Настройки Far Cry Stealth"));
+            this.parent = parent;
+        }
+
+        private Component getVisionButtonText() {
+            return Component.literal("Видимость конуса обзора мобов: ")
+                    .append(CLIENT_DEBUG_VISION
+                            ? Component.literal("ВКЛ").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD)
+                            : Component.literal("ВЫКЛ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+        }
+
+        @Override
+        protected void init() {
+            int centerX = this.width / 2;
+            int centerY = this.height / 2;
+
+            this.addRenderableWidget(Button.builder(getVisionButtonText(), btn -> {
+                CLIENT_DEBUG_VISION = !CLIENT_DEBUG_VISION;
+                btn.setMessage(getVisionButtonText());
+            }).bounds(centerX - 130, centerY - 15, 260, 20).build());
+
+            this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, btn -> {
+                if (this.minecraft != null) {
+                    this.minecraft.setScreen(this.parent);
+                }
+            }).bounds(centerX - 100, centerY + 25, 200, 20).build());
+        }
+
+        @Override
+        public void render(net.minecraft.client.gui.GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+            this.renderBackground(guiGraphics);
+            guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 45, 0xFFFFFF);
+            super.render(guiGraphics, mouseX, mouseY, partialTick);
+        }
+    }
     public static class ClientEvents {
         public static final KeyMapping CRAWL_KEY = new KeyMapping("key.farcry_stealth.crawl", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, "key.categories.movement");
         public static final KeyMapping VISION_DEBUG_KEY = new KeyMapping("key.farcry_stealth.vision_debug", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, "key.categories.movement");
@@ -466,7 +574,6 @@ public class FarCryStealthMod {
             event.register(VISION_DEBUG_KEY);
         }
 
-        // Ловим звук выстрела TACZ прямо на клиенте и отправляем сигнал на сервер
         @SubscribeEvent
         public static void onClientPlaySound(PlaySoundEvent event) {
             if (event.getSound() == null) return;
@@ -475,7 +582,6 @@ public class FarCryStealthMod {
 
             String soundName = event.getSound().getLocation().toString().toLowerCase(Locale.ROOT);
             if (soundName.contains("tacz") && (soundName.contains("shoot") || soundName.contains("fire") || soundName.contains("shot"))) {
-                // Игнорируем звуки с глушителем
                 if (soundName.contains("silence") || soundName.contains("suppress") || soundName.contains("muffler")) return;
                 if (!isHoldingUnsilencedTaczGun(mc.player)) return;
 
@@ -525,7 +631,7 @@ public class FarCryStealthMod {
             poseStack.popPose();
         }
 
-        // Отрисовка конуса обзора (130°) на земле по нажатию клавиши V
+        // Отрисовка конуса обзора (130°) на земле, если включено в настройках мода или клавишей V
         @SubscribeEvent
         public static void onRenderWorldLast(RenderLevelStageEvent event) {
             if (!CLIENT_DEBUG_VISION || event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
@@ -551,6 +657,9 @@ public class FarCryStealthMod {
             buffer.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
             for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(32.0))) {
                 if (!(entity instanceof Mob mob) || !(mob instanceof Enemy) || !mob.isAlive()) continue;
+                // Не рисуем конус у нейтральных мобов и пиглинов в золоте, если они не заагрены
+                if (isPacifiedOrNeutral(mob, mc.player) && CLIENT_MOB_STATE.getOrDefault(mob.getId(), 0) == 0) continue;
+
                 double range = mob.getAttributeValue(Attributes.FOLLOW_RANGE);
                 float headYaw = Mth.rotLerp(partialTick, mob.yHeadRotO, mob.yHeadRot);
                 float yaw = headYaw * Mth.DEG_TO_RAD;
@@ -642,33 +751,29 @@ public class FarCryStealthMod {
 
                     buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
                     buffer.vertex(mat, -5.0F, -radius, 0).color(r, g, b, a).endVertex();
-                                        buffer.vertex(mat, 5.0F, -radius, 0).color(r, g, b, a).endVertex();
-                    buffer.vertex(mat, 0.0F, -(radius + 6.0F), 0).color(r, g, b, a).endVertex();
-                    tesselator.end();
-
-                    poseStack.popPose();
-                }
-
-                RenderSystem.disableBlend();
-            });
-        }
-
-        private static void drawArcStrip(BufferBuilder buffer, Tesselator tesselator, Matrix4f mat, float radius, float thickness, float halfSpan, float r, float g, float b, float a) {
-            int steps = 20;
-            buffer.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
-            for (int i = 0; i <= steps; i++) {
-                float angle = -halfSpan + (2.0F * halfSpan * i / steps);
-                float sin = Mth.sin(angle);
-                float cos = Mth.cos(angle);
-                float xOuter = sin * (radius + thickness);
-                float yOuter = -cos * (radius + thickness);
-                float xInner = sin * radius;
-                float yInner = -cos * radius;
-                buffer.vertex(mat, xOuter, yOuter, 0).color(r, g, b, a).endVertex();
-                buffer.vertex(mat, xInner, yInner, 0).color(r, g, b, a).endVertex();
-            }
-            tesselator.end();
-        }
-    }
+buffer.vertex(mat, 5.0F, -radius, 0).color(r, g, b, a).endVertex();
+buffer.vertex(mat, 0.0F, -(radius + 6.0F), 0).color(r, g, b, a).endVertex();
+tesselator.end();
+poseStack.popPose();
 }
-
+RenderSystem.disableBlend();
+});
+}
+private static void drawArcStrip(BufferBuilder buffer, Tesselator tesselator, Matrix4f mat, float radius, float thickness, float halfSpan, float r, float g, float b, float a) {
+int steps = 20;
+buffer.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+for (int i = 0; i <= steps; i++) {
+float angle = -halfSpan + (2.0F * halfSpan * i / steps);
+float sin = Mth.sin(angle);
+float cos = Mth.cos(angle);
+float xOuter = sin * (radius + thickness);
+float yOuter = -cos * (radius + thickness);
+float xInner = sin * radius;
+float yInner = -cos * radius;
+buffer.vertex(mat, xOuter, yOuter, 0).color(r, g, b, a).endVertex();
+buffer.vertex(mat, xInner, yInner, 0).color(r, g, b, a).endVertex();
+}
+tesselator.end();
+}
+}
+}
