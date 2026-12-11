@@ -453,8 +453,8 @@ ctx.get().setPacketHandled(true);
 }
 }
 public static class SyncDetectionPacket {
-private final List arcs;
-public SyncDetectionPacket(List arcs) { this.arcs = arcs; }
+private final List<DetectionArcData> arcs;
+public SyncDetectionPacket(List<DetectionArcData> arcs) { this.arcs = arcs; }
 public static void encode(SyncDetectionPacket msg, FriendlyByteBuf buf) {
 buf.writeInt(msg.arcs.size());
 for (DetectionArcData arc : msg.arcs) {
@@ -467,7 +467,7 @@ buf.writeInt(arc.state);
 }
 public static SyncDetectionPacket decode(FriendlyByteBuf buf) {
 int size = buf.readInt();
-List list = new ArrayList<>(size);
+List<DetectionArcData> list = new ArrayList<>(size);
 for (int i = 0; i < size; i++) {
 list.add(new DetectionArcData(buf.readInt(), buf.readDouble(), buf.readDouble(), buf.readInt(), buf.readInt()));
 }
