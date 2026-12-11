@@ -209,7 +209,7 @@ public class FarCryStealthMod {
         float headYawRad = mob.getYHeadRot() * Mth.DEG_TO_RAD;
         Vec3 mobLookFlat = new Vec3(-Math.sin(headYawRad), 0, Math.cos(headYawRad)).normalize();
 
-Используйте код с осторожностью.
+
 Vec3 toTarget = target.position().subtract(mob.position());
 Vec3 toTargetFlat = new Vec3(toTarget.x, 0, toTarget.z).normalize();
 if (mobLookFlat.lengthSqr() < 0.001 || toTargetFlat.lengthSqr() < 0.001) return true;
