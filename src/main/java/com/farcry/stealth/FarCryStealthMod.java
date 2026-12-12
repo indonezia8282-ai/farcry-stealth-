@@ -24,10 +24,16 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.animal.Bee;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.ZombifiedPiglin;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterials;
@@ -87,6 +93,7 @@ public class FarCryStealthMod {
     );
 
     private static final Map<String, MobStealthData> SERVER_MOB_DATA = new HashMap<>();
+    private static final Set<String> PROVOKED_PIGLINS = new HashSet<>();
     private static final Map<UUID, Boolean> CRAWLING_PLAYERS = new HashMap<>();
     private static final Map<UUID, Long> RECENT_LOUD_SOUND = new HashMap<>();
 
@@ -119,9 +126,18 @@ public class FarCryStealthMod {
         CHANNEL.registerMessage(id++, GunshotPacket.class, GunshotPacket::encode, GunshotPacket::decode, GunshotPacket::handle);
     }
 
+    private static String pairKey(Mob mob, Player player) {
+        return mob.getUUID() + ":" + player.getUUID();
+    }
+
     private static MobStealthData getMobData(Mob mob, Player player) {
-        String key = mob.getUUID() + ":" + player.getUUID();
-        return SERVER_MOB_DATA.computeIfAbsent(key, k -> new MobStealthData());
+        return SERVER_MOB_DATA.computeIfAbsent(pairKey(mob, player), k -> new MobStealthData());
+    }
+
+    private static void forcePiglinAttack(AbstractPiglin piglin, Player player) {
+        piglin.setTarget(player);
+        piglin.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, player.getUUID(), 600L);
+        piglin.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, player);
     }
 
     public static boolean isWearingGoldArmor(Player player) {
@@ -135,12 +151,17 @@ public class FarCryStealthMod {
         return false;
     }
 
-    public static boolean isPacifiedOrNeutral(Mob mob, Player player) {
+    public static boolean isVanillaNeutralBehavior(Mob mob, Player player) {
         if (mob instanceof NeutralMob) {
             return true;
         }
-        if (mob instanceof AbstractPiglin && isWearingGoldArmor(player)) {
-            return true;
+        if (mob instanceof Piglin && !(mob instanceof PiglinBrute)) {
+            if (PROVOKED_PIGLINS.contains(pairKey(mob, player))) {
+                return false;
+            }
+            if (isWearingGoldArmor(player)) {
+                return true;
+            }
         }
         return false;
     }
@@ -165,7 +186,7 @@ public class FarCryStealthMod {
         AABB box = new AABB(pos.x - radius, pos.y - 24, pos.z - radius, pos.x + radius, pos.y + 24, pos.z + radius);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, box)) {
             if (!(mob instanceof Enemy) || !mob.isAlive()) continue;
-            if (isPacifiedOrNeutral(mob, shooter)) continue;
+            if (isVanillaNeutralBehavior(mob, shooter)) continue;
 
             MobStealthData data = getMobData(mob, shooter);
             data.lastKnownPos = pos;
@@ -195,19 +216,17 @@ public class FarCryStealthMod {
     public static boolean isPlayerInGrass(Player player) {
         Level level = player.level();
         BlockPos feetPos = player.blockPosition();
-        BlockPos headPos = BlockPos.containing(player.getX(), player.getEyeY(), player.getZ());
-        return isConcealingBlock(level.getBlockState(feetPos)) || isConcealingBlock(level.getBlockState(headPos))
-                || isConcealingBlock(level.getBlockState(feetPos.below()));
-    }
-
-    private static boolean isConcealingBlock(BlockState state) {
-        Block b = state.getBlock();
-        return b instanceof TallGrassBlock || b instanceof DoublePlantBlock ||
-               b == Blocks.GRASS || b == Blocks.TALL_GRASS || b == Blocks.FERN || b == Blocks.LARGE_FERN ||
-               b == Blocks.SWEET_BERRY_BUSH || b == Blocks.VINE || b == Blocks.SEAGRASS || b == Blocks.TALL_SEAGRASS;
-    }
-
-    public static boolean isWithinVisionCone(Mob mob, Entity target) {
+BlockPos headPos = BlockPos.containing(player.getX(), player.getEyeY(), player.getZ());
+return isConcealingBlock(level.getBlockState(feetPos)) || isConcealingBlock(level.getBlockState(headPos))
+|| isConcealingBlock(level.getBlockState(feetPos.below()));
+}
+private static boolean isConcealingBlock(BlockState state) {
+Block b = state.getBlock();
+return b instanceof TallGrassBlock || b instanceof DoublePlantBlock ||
+b == Blocks.GRASS || b == Blocks.TALL_GRASS || b == Blocks.FERN || b == Blocks.LARGE_FERN ||
+b == Blocks.SWEET_BERRY_BUSH || b == Blocks.VINE || b == Blocks.SEAGRASS || b == Blocks.TALL_SEAGRASS;
+}
+public static boolean isWithinVisionCone(Mob mob, Entity target) {
 float headYawRad = mob.getYHeadRot() * Mth.DEG_TO_RAD;
 Vec3 mobLookFlat = new Vec3(-Math.sin(headYawRad), 0, Math.cos(headYawRad)).normalize();
 Vec3 toTarget = target.position().subtract(mob.position());
@@ -216,30 +235,47 @@ if (mobLookFlat.lengthSqr() < 0.001 || toTargetFlat.lengthSqr() < 0.001) return 
 double dot = mobLookFlat.dot(toTargetFlat);
 return dot >= 0.4226;
 }
-    public static boolean hasDirectLineOfSight(Mob mob, Entity target) {
-        Vec3 start = mob.getEyePosition();
-        Vec3 end = target.getEyePosition();
-        BlockHitResult result = mob.level().clip(new ClipContext(
-                start, end, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mob
-        ));
-        return result.getType() == HitResult.Type.MISS;
-    }
-
-    public static boolean isLookingAtEndermanEyes(Player player, EnderMan enderman) {
-        ItemStack helmet = player.getInventory().armor.get(3);
-        if (helmet.is(Blocks.CARVED_PUMPKIN.asItem())) return false;
-        Vec3 viewVec = player.getViewVector(1.0F).normalize();
-        Vec3 toEnderman = new Vec3(
-                enderman.getX() - player.getX(),
-                enderman.getEyeY() - player.getEyeY(),
-                enderman.getZ() - player.getZ()
-        );
-        double dist = toEnderman.length();
-        if (dist > 64.0 || dist < 0.01) return false;
-        double dot = viewVec.dot(toEnderman.normalize());
-        return dot > 1.0 - 0.025 / dist && hasDirectLineOfSight(enderman, player);
-    }
-
+public static boolean hasDirectLineOfSight(Mob mob, Entity target) {
+Vec3 start = mob.getEyePosition();
+Vec3 end = target.getEyePosition();
+BlockHitResult result = mob.level().clip(new ClipContext(
+start, end, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mob
+));
+return result.getType() == HitResult.Type.MISS;
+}
+public static boolean isLookingAtEndermanEyes(Player player, EnderMan enderman) {
+ItemStack helmet = player.getInventory().armor.get(3);
+if (helmet.is(Blocks.CARVED_PUMPKIN.asItem())) return false;
+Vec3 viewVec = player.getViewVector(1.0F).normalize();
+Vec3 toEnderman = new Vec3(
+enderman.getX() - player.getX(),
+enderman.getEyeY() - player.getEyeY(),
+enderman.getZ() - player.getZ()
+);
+double dist = toEnderman.length();
+if (dist > 64.0 || dist < 0.01) return false;
+double dot = viewVec.dot(toEnderman.normalize());
+return dot > 1.0 - 0.025 / dist && hasDirectLineOfSight(enderman, player);
+}
+private static boolean isNeutralAngryAtPlayer(Mob mob, Player player) {
+if (mob instanceof TamableAnimal tamable && tamable.isTame()) {
+return false;
+}
+if (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget())) {
+return true;
+}
+if (mob instanceof EnderMan enderman && isLookingAtEndermanEyes(player, enderman)) {
+return true;
+}
+if (mob instanceof AbstractPiglin piglin) {
+Optional angryAt = piglin.getBrain().getMemory(MemoryModuleType.ANGRY_AT);
+if (angryAt.isPresent() && angryAt.get().equals(player.getUUID())) {
+PROVOKED_PIGLINS.add(pairKey(mob, player));
+return true;
+}
+}
+return false;
+}
 @SubscribeEvent
 public void onPlayerTick(TickEvent.PlayerTickEvent event) {
 if (event.phase != TickEvent.Phase.END) return;
@@ -256,12 +292,8 @@ public void onTargetChange(LivingChangeTargetEvent event) {
 if (!(event.getEntity() instanceof Mob mob)) return;
 if (!(event.getNewTarget() instanceof Player player)) return;
 if (player.isCreative() || player.isSpectator()) return;
-if (isPacifiedOrNeutral(mob, player)) {
-boolean vanillaAngry = (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
-                || (mob instanceof EnderMan enderman && isLookingAtEndermanEyes(player, enderman));
-
-
-if (!vanillaAngry) {
+if (isVanillaNeutralBehavior(mob, player)) {
+if (!isNeutralAngryAtPlayer(mob, player)) {
 event.setCanceled(true);
 return;
 }
@@ -286,6 +318,7 @@ if (canSee && !(inGrass && isSneaking && dist > 2.5)) {
 data.state = 2;
 data.suspicion = 100;
 data.lastKnownPos = player.position();
+if (mob instanceof AbstractPiglin piglin) forcePiglinAttack(piglin, player);
 return;
 } else {
 data.state = 1;
@@ -318,17 +351,13 @@ List arcs = new ArrayList<>();
 for (Entity entity : event.level.getEntities(player, player.getBoundingBox().inflate(48.0))) {
 if (!(entity instanceof Mob mob) || (!(mob instanceof Enemy) && !(mob instanceof NeutralMob)) || !mob.isAlive()) continue;
 MobStealthData data = getMobData(mob, player);
-if (isPacifiedOrNeutral(mob, player)) {
-boolean isVanillaAngry = (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
-                    || (mob instanceof EnderMan enderman && isLookingAtEndermanEyes(player, enderman));
-
-
-if (isVanillaAngry) {
+if (isVanillaNeutralBehavior(mob, player)) {
+if (isNeutralAngryAtPlayer(mob, player)) {
 data.state = 2;
 data.suspicion = 100;
 data.lastKnownPos = player.position();
 } else {
-if (mob.getTarget() != null) {
+if (mob.getTarget() == player) {
 mob.setTarget(null);
 }
 if (mob.getLastHurtByMob() == player) {
@@ -379,14 +408,23 @@ if (data.suspicion >= 100) {
 data.suspicion = 100;
 data.state = 2;
 mob.setTarget(player);
+if (mob instanceof AbstractPiglin piglin) {
+forcePiglinAttack(piglin, player);
+}
 }
 } else {
 mob.setTarget(player);
+if (mob instanceof AbstractPiglin piglin) {
+forcePiglinAttack(piglin, player);
+}
 }
 } else {
 if (data.state == 2) {
 if (mob.getTarget() == player) {
 mob.setTarget(null);
+}
+if (mob instanceof AbstractPiglin piglin) {
+piglin.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
 }
 data.lostSightTicks += 2;
 if (data.lastKnownPos != null) {
@@ -412,6 +450,7 @@ if (data.suspicion <= 0) {
 data.suspicion = 0;
 data.state = 0;
 data.lastKnownPos = null;
+PROVOKED_PIGLINS.remove(pairKey(mob, player));
 }
 }
 }
@@ -427,24 +466,25 @@ CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncDetectionPacke
 public void onBackstab(LivingHurtEvent event) {
 if (!(event.getSource().getEntity() instanceof Player player)) return;
 if (!(event.getEntity() instanceof Mob target)) return;
-        if (target instanceof NeutralMob neutral) {
-            neutral.setPersistentAngerTarget(player.getUUID());
-            neutral.startPersistentAngerTimer();
-            target.setTarget(player);
-
-            if (target instanceof net.minecraft.world.entity.animal.Bee || target instanceof net.minecraft.world.entity.monster.ZombifiedPiglin) {
-                AABB swarmBox = target.getBoundingBox().inflate(32.0);
-                for (Mob ally : target.level().getEntitiesOfClass(Mob.class, swarmBox)) {
-                    if (ally.getClass() == target.getClass() && ally instanceof NeutralMob allyNeutral && ally.isAlive()) {
-                        allyNeutral.setPersistentAngerTarget(player.getUUID());
-                        allyNeutral.startPersistentAngerTimer();
-                        ally.setTarget(player);
-                    }
-                }
-            }
-            return;
-        }
-
+if (target instanceof TamableAnimal tamable && tamable.isTame()) {
+return;
+}
+if (target instanceof NeutralMob neutral) {
+neutral.setPersistentAngerTarget(player.getUUID());
+neutral.startPersistentAngerTimer();
+target.setTarget(player);
+if (target instanceof Bee || target instanceof ZombifiedPiglin) {
+AABB swarmBox = target.getBoundingBox().inflate(32.0);
+for (Mob ally : target.level().getEntitiesOfClass(Mob.class, swarmBox)) {
+if (ally.getClass() == target.getClass() && ally instanceof NeutralMob allyNeutral && ally.isAlive()) {
+allyNeutral.setPersistentAngerTarget(player.getUUID());
+allyNeutral.startPersistentAngerTimer();
+ally.setTarget(player);
+}
+}
+}
+return;
+}
 if (!(target instanceof Enemy)) return;
 MobStealthData data = getMobData(target, player);
 boolean undetected = (data.state < 2);
@@ -459,6 +499,21 @@ data.lastKnownPos = player.position();
 data.lostSightTicks = 0;
 target.getLookControl().setLookAt(player, 180.0F, 180.0F);
 target.setTarget(player);
+if (target instanceof AbstractPiglin piglin) {
+PROVOKED_PIGLINS.add(pairKey(piglin, player));
+forcePiglinAttack(piglin, player);
+AABB swarmBox = piglin.getBoundingBox().inflate(24.0);
+for (AbstractPiglin ally : piglin.level().getEntitiesOfClass(AbstractPiglin.class, swarmBox)) {
+if (ally.isAlive()) {
+PROVOKED_PIGLINS.add(pairKey(ally, player));
+MobStealthData allyData = getMobData(ally, player);
+allyData.state = 2;
+allyData.suspicion = 100;
+allyData.lastKnownPos = player.position();
+forcePiglinAttack(ally, player);
+}
+}
+}
 }
 private static class MobStealthData {
 int state = 0;
@@ -511,8 +566,8 @@ ctx.get().setPacketHandled(true);
 }
 }
 public static class SyncDetectionPacket {
-private final List<DetectionArcData> arcs;
-public SyncDetectionPacket(List<DetectionArcData> arcs) { this.arcs = arcs; }
+private final List arcs;
+public SyncDetectionPacket(List arcs) { this.arcs = arcs; }
 public static void encode(SyncDetectionPacket msg, FriendlyByteBuf buf) {
 buf.writeInt(msg.arcs.size());
 for (DetectionArcData arc : msg.arcs) {
@@ -525,7 +580,7 @@ buf.writeInt(arc.state);
 }
 public static SyncDetectionPacket decode(FriendlyByteBuf buf) {
 int size = buf.readInt();
-List<DetectionArcData> list = new ArrayList<>(size);
+List list = new ArrayList<>(size);
 for (int i = 0; i < size; i++) {
 list.add(new DetectionArcData(buf.readInt(), buf.readDouble(), buf.readDouble(), buf.readInt(), buf.readInt()));
 }
@@ -644,7 +699,7 @@ float partialTick = event.getPartialTick();
 buffer.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
 for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(32.0))) {
 if (!(entity instanceof Mob mob) || (!(mob instanceof Enemy) && !(mob instanceof NeutralMob)) || !mob.isAlive()) continue;
-if (isPacifiedOrNeutral(mob, mc.player) && CLIENT_MOB_STATE.getOrDefault(mob.getId(), 0) == 0) continue;
+if (isVanillaNeutralBehavior(mob, mc.player) && CLIENT_MOB_STATE.getOrDefault(mob.getId(), 0) == 0) continue;
 double range = mob.getAttributeValue(Attributes.FOLLOW_RANGE);
 float headYaw = Mth.rotLerp(partialTick, mob.yHeadRotO, mob.yHeadRot);
 float yaw = headYaw * Mth.DEG_TO_RAD;
