@@ -216,14 +216,30 @@ if (mobLookFlat.lengthSqr() < 0.001 || toTargetFlat.lengthSqr() < 0.001) return 
 double dot = mobLookFlat.dot(toTargetFlat);
 return dot >= 0.4226;
 }
-public static boolean hasDirectLineOfSight(Mob mob, Entity target) {
-Vec3 start = mob.getEyePosition();
-Vec3 end = target.getEyePosition();
-BlockHitResult result = mob.level().clip(new ClipContext(
-start, end, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mob
-));
-return result.getType() == HitResult.Type.MISS;
-}
+    public static boolean hasDirectLineOfSight(Mob mob, Entity target) {
+        Vec3 start = mob.getEyePosition();
+        Vec3 end = target.getEyePosition();
+        BlockHitResult result = mob.level().clip(new ClipContext(
+                start, end, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mob
+        ));
+        return result.getType() == HitResult.Type.MISS;
+    }
+
+    public static boolean isLookingAtEndermanEyes(Player player, EnderMan enderman) {
+        ItemStack helmet = player.getInventory().armor.get(3);
+        if (helmet.is(Blocks.CARVED_PUMPKIN.asItem())) return false;
+        Vec3 viewVec = player.getViewVector(1.0F).normalize();
+        Vec3 toEnderman = new Vec3(
+                enderman.getX() - player.getX(),
+                enderman.getEyeY() - player.getEyeY(),
+                enderman.getZ() - player.getZ()
+        );
+        double dist = toEnderman.length();
+        if (dist > 64.0 || dist < 0.01) return false;
+        double dot = viewVec.dot(toEnderman.normalize());
+        return dot > 1.0 - 0.025 / dist && hasDirectLineOfSight(enderman, player);
+    }
+
 @SubscribeEvent
 public void onPlayerTick(TickEvent.PlayerTickEvent event) {
 if (event.phase != TickEvent.Phase.END) return;
@@ -242,7 +258,8 @@ if (!(event.getNewTarget() instanceof Player player)) return;
 if (player.isCreative() || player.isSpectator()) return;
 if (isPacifiedOrNeutral(mob, player)) {
 boolean vanillaAngry = (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
-|| (mob instanceof EnderMan enderman && enderman.isCreepy());
+|| (mob instanceof EnderMan enderman && isLookingAtEndermanEyes(player, enderman)
+
 if (!vanillaAngry) {
 event.setCanceled(true);
 return;
@@ -302,7 +319,8 @@ if (!(entity instanceof Mob mob) || (!(mob instanceof Enemy) && !(mob instanceof
 MobStealthData data = getMobData(mob, player);
 if (isPacifiedOrNeutral(mob, player)) {
 boolean isVanillaAngry = (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
-|| (mob instanceof EnderMan enderman && enderman.isCreepy());
+|| (mob instanceof EnderMan enderman && isLookingAtEndermanEyes(player, enderman)
+
 if (isVanillaAngry) {
 data.state = 2;
 data.suspicion = 100;
@@ -407,12 +425,24 @@ CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncDetectionPacke
 public void onBackstab(LivingHurtEvent event) {
 if (!(event.getSource().getEntity() instanceof Player player)) return;
 if (!(event.getEntity() instanceof Mob target)) return;
-if (target instanceof NeutralMob neutral) {
-neutral.setPersistentAngerTarget(player.getUUID());
-neutral.startPersistentAngerTimer();
-target.setTarget(player);
-return;
-}
+        if (target instanceof NeutralMob neutral) {
+            neutral.setPersistentAngerTarget(player.getUUID());
+            neutral.startPersistentAngerTimer();
+            target.setTarget(player);
+
+            if (target instanceof net.minecraft.world.entity.animal.Bee || target instanceof net.minecraft.world.entity.monster.ZombifiedPiglin) {
+                AABB swarmBox = target.getBoundingBox().inflate(32.0);
+                for (Mob ally : target.level().getEntitiesOfClass(Mob.class, swarmBox)) {
+                    if (ally.getClass() == target.getClass() && ally instanceof NeutralMob allyNeutral && ally.isAlive()) {
+                        allyNeutral.setPersistentAngerTarget(player.getUUID());
+                        allyNeutral.startPersistentAngerTimer();
+                        ally.setTarget(player);
+                    }
+                }
+            }
+            return;
+        }
+
 if (!(target instanceof Enemy)) return;
 MobStealthData data = getMobData(target, player);
 boolean undetected = (data.state < 2);
