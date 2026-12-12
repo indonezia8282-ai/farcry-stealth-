@@ -166,8 +166,11 @@ public class FarCryStealthMod {
             neutral.startPersistentAngerTimer();
         }
         if (mob instanceof AbstractPiglin piglin) {
-            piglin.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, player.getUUID(), durationTicks);
-            piglin.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, player);
+            try {
+                piglin.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, player.getUUID(), durationTicks);
+                piglin.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, player);
+            } catch (Exception ignored) {
+            }
         }
         mob.setTarget(player);
     }
@@ -197,10 +200,13 @@ public class FarCryStealthMod {
             neutral.stopBeingAngry();
         }
         if (mob instanceof AbstractPiglin piglin) {
-            Optional<UUID> angry = piglin.getBrain().getMemory(MemoryModuleType.ANGRY_AT);
-            if (angry.isPresent() && angry.get().equals(player.getUUID())) {
-                piglin.getBrain().eraseMemory(MemoryModuleType.ANGRY_AT);
-                piglin.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
+            try {
+                Optional<UUID> angry = piglin.getBrain().getMemory(MemoryModuleType.ANGRY_AT);
+                if (angry.isPresent() && angry.get().equals(player.getUUID())) {
+                    piglin.getBrain().eraseMemory(MemoryModuleType.ANGRY_AT);
+                    piglin.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
+                }
+            } catch (Exception ignored) {
             }
         }
     }
@@ -297,7 +303,7 @@ public class FarCryStealthMod {
         if (typeKey != null && typeKey.toString().toLowerCase(Locale.ROOT).contains("bullet")) {
             Player nearest = event.getLevel().getNearestPlayer(entity, 3.0);
             if (nearest instanceof ServerPlayer serverPlayer) {
-                handleServerGunshot(serverPlayer);
+                serverPlayer.server.execute(() -> handleServerGunshot(serverPlayer));
             }
         }
     }
@@ -325,7 +331,7 @@ public class FarCryStealthMod {
     @SubscribeEvent
     public void onContainerOpen(PlayerInteractEvent.RightClickBlock event) {
         Player player = event.getEntity();
-        if (player == null || player.isCreative()) return;
+        if (player == null || player.level().isClientSide() || player.isCreative()) return;
         BlockState state = event.getLevel().getBlockState(event.getPos());
         if (state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST) || state.is(Blocks.BARREL) || state.is(Blocks.SHULKER_BOX)) {
             AABB box = new AABB(event.getPos()).inflate(16.0);
@@ -386,6 +392,7 @@ public class FarCryStealthMod {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onTargetChange(LivingChangeTargetEvent event) {
         if (!(event.getEntity() instanceof Mob mob)) return;
+        if (mob.level().isClientSide()) return;
         if (!(event.getNewTarget() instanceof Player player)) return;
         if (player.isCreative() || player.isSpectator()) return;
         if (isPureVanillaMob(mob)) return;
@@ -393,7 +400,6 @@ public class FarCryStealthMod {
         if (isConditionalNeutralMob(mob)) {
             if (!shouldNeutralBeAngry(mob, player)) {
                 event.setCanceled(true);
-                calmNeutralMob(mob, player);
             }
             return;
         }
@@ -554,6 +560,7 @@ public class FarCryStealthMod {
     public void onBackstab(LivingHurtEvent event) {
         if (!(event.getSource().getEntity() instanceof Player player)) return;
         if (!(event.getEntity() instanceof Mob target)) return;
+        if (target.level().isClientSide()) return;
         if (isPureVanillaMob(target)) return;
 
         if (isConditionalNeutralMob(target)) {
@@ -749,7 +756,9 @@ public class FarCryStealthMod {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null || mc.level == null) return;
 
-            String soundName = event.getSound().getLocation().toString().toLowerCase(Locale.ROOT);
+            ResourceLocation loc = event.getSound().getLocation();
+            if (loc == null) return;
+            String soundName = loc.toString().toLowerCase(Locale.ROOT);
             if (soundName.contains("tacz") && (soundName.contains("shoot") || soundName.contains("fire") || soundName.contains("shot"))) {
                 if (soundName.contains("silence") || soundName.contains("suppress") || soundName.contains("muffler")) return;
                 if (!isHoldingUnsilencedTaczGun(mc.player)) return;
@@ -757,7 +766,7 @@ public class FarCryStealthMod {
                 long now = System.currentTimeMillis();
                 if (now - lastGunshotSentMs > 150L) {
                     lastGunshotSentMs = now;
-                    CHANNEL.sendToServer(new GunshotPacket());
+                    Minecraft.getInstance().execute(() -> CHANNEL.sendToServer(new GunshotPacket()));
                 }
             }
         }
