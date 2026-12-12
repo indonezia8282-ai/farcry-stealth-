@@ -236,7 +236,8 @@ return result.getType() == HitResult.Type.MISS;
         }
     }
 
-    @SubscribeEvent
+        @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.LOWEST)
+
     public void onTargetChange(LivingChangeTargetEvent event) {
         if (!(event.getEntity() instanceof Mob mob)) return;
         if (!(event.getNewTarget() instanceof Player player)) return;
@@ -324,16 +325,19 @@ return result.getType() == HitResult.Type.MISS;
 
                 MobStealthData data = getMobData(mob, player);
 
-                if (isPacifiedOrNeutral(mob, player)) {
-                    boolean isAngryAtPlayer = (mob.getTarget() == player)
-                            || (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
-                            || (mob instanceof EnderMan enderman && enderman.isCreepy() && mob.getTarget() == player);
+                                if (isPacifiedOrNeutral(mob, player)) {
+                    boolean isVanillaAngry = (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
+                            || (mob.getLastHurtByMob() == player)
+                            || (mob instanceof EnderMan enderman && enderman.isCreepy());
 
-                    if (isAngryAtPlayer) {
+                    if (isVanillaAngry) {
                         data.state = 2;
                         data.suspicion = 100;
                         data.lastKnownPos = player.position();
                     } else {
+                        if (mob.getTarget() == player) {
+                            mob.setTarget(null);
+                        }
                         data.state = 0;
                         data.suspicion = 0;
                         data.lastKnownPos = null;
@@ -344,6 +348,7 @@ return result.getType() == HitResult.Type.MISS;
                     }
                     continue;
                 }
+
 
                 double followRange = mob.getAttributeValue(Attributes.FOLLOW_RANGE);
                 double dist = mob.distanceTo(player);
