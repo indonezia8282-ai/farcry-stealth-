@@ -258,7 +258,8 @@ if (!(event.getNewTarget() instanceof Player player)) return;
 if (player.isCreative() || player.isSpectator()) return;
 if (isPacifiedOrNeutral(mob, player)) {
 boolean vanillaAngry = (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
-|| (mob instanceof EnderMan enderman && isLookingAtEndermanEyes(player, enderman)
+                || (mob instanceof EnderMan enderman && isLookingAtEndermanEyes(player, enderman));
+
 
 if (!vanillaAngry) {
 event.setCanceled(true);
@@ -319,7 +320,8 @@ if (!(entity instanceof Mob mob) || (!(mob instanceof Enemy) && !(mob instanceof
 MobStealthData data = getMobData(mob, player);
 if (isPacifiedOrNeutral(mob, player)) {
 boolean isVanillaAngry = (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
-|| (mob instanceof EnderMan enderman && isLookingAtEndermanEyes(player, enderman)
+                    || (mob instanceof EnderMan enderman && isLookingAtEndermanEyes(player, enderman));
+
 
 if (isVanillaAngry) {
 data.state = 2;
