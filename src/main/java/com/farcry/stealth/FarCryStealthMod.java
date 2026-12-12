@@ -1,2549 +1,839 @@
 package com.farcry.stealth;
 
-import com.moja
-g.blaze3d.platform.I
-putCo
-sta
-ts;
-import com.moja
-g.blaze3d.systems.Re
-derSystem;
-import com.moja
-g.blaze3d.vertex.*;
-import 
-et.mi
-ecraft.ChatFormatti
-g;
-import 
-et.mi
-ecraft.clie
-t.KeyMappi
-g;
-import 
-et.mi
-ecraft.clie
-t.Mi
-ecraft;
-import 
-et.mi
-ecraft.clie
-t.gui.Fo
-t;
-import 
-et.mi
-ecraft.clie
-t.gui.compo
-e
-ts.Butto
-;
-import 
-et.mi
-ecraft.clie
-t.gui.scree
-s.Scree
-;
-import 
-et.mi
-ecraft.clie
-t.re
-derer.GameRe
-derer;
-import 
-et.mi
-ecraft.core.BlockPos;
-import 
-et.mi
-ecraft.
-etwork.Frie
-dlyByteBuf;
-import 
-et.mi
-ecraft.
-etwork.chat.Commo
-Compo
-e
-ts;
-import 
-et.mi
-ecraft.
-etwork.chat.Compo
-e
-t;
-import 
-et.mi
-ecraft.resources.ResourceLocatio
-;
-import 
-et.mi
-ecraft.server.level.ServerLevel;
-import 
-et.mi
-ecraft.server.level.ServerPlayer;
-import 
-et.mi
-ecraft.sou
-ds.Sou
-dEve
-ts;
-import 
-et.mi
-ecraft.sou
-ds.Sou
-dSource;
-import 
-et.mi
-ecraft.util.Mth;
-import 
-et.mi
-ecraft.world.e
-tity.E
-tity;
-import 
-et.mi
-ecraft.world.e
-tity.Mob;
-import 
-et.mi
-ecraft.world.e
-tity.
-eutralMob;
-import 
-et.mi
-ecraft.world.e
-tity.Pose;
-import 
-et.mi
-ecraft.world.e
-tity.TamableA
-imal;
-import 
-et.mi
-ecraft.world.e
-tity.ai.attributes.Attributes;
-import 
-et.mi
-ecraft.world.e
-tity.ai.memory.MemoryModuleType;
-import 
-et.mi
-ecraft.world.e
-tity.a
-imal.*;
-import 
-et.mi
-ecraft.world.e
-tity.a
-imal.goat.Goat;
-import 
-et.mi
-ecraft.world.e
-tity.mo
-ster.*;
-import 
-et.mi
-ecraft.world.e
-tity.mo
-ster.pigli
-.AbstractPigli
-;
-import 
-et.mi
-ecraft.world.e
-tity.mo
-ster.pigli
-.Pigli
-;
-import 
-et.mi
-ecraft.world.e
-tity.mo
-ster.pigli
-.Pigli
-Brute;
-import 
-et.mi
-ecraft.world.e
-tity.mo
-ster.warde
-.Warde
-;
-import 
-et.mi
-ecraft.world.e
-tity.player.Player;
-import 
-et.mi
-ecraft.world.item.ArmorItem;
-import 
-et.mi
-ecraft.world.item.ArmorMaterials;
-import 
-et.mi
-ecraft.world.item.ItemStack;
-import 
-et.mi
-ecraft.world.level.ClipCo
-text;
-import 
-et.mi
-ecraft.world.level.Level;
-import 
-et.mi
-ecraft.world.level.block.Block;
-import 
-et.mi
-ecraft.world.level.block.Blocks;
-import 
-et.mi
-ecraft.world.level.block.DoublePla
-tBlock;
-import 
-et.mi
-ecraft.world.level.block.TallGrassBlock;
-import 
-et.mi
-ecraft.world.level.block.state.BlockState;
-import 
-et.mi
-ecraft.world.phys.AABB;
-import 
-et.mi
-ecraft.world.phys.BlockHitResult;
-import 
-et.mi
-ecraft.world.phys.HitResult;
-import 
-et.mi
-ecraft.world.phys.Vec3;
-import 
-et.mi
-ecraftforge.api.distmarker.Dist;
-import 
-et.mi
-ecraftforge.clie
-t.Co
-figScree
-Ha
-dler;
-import 
-et.mi
-ecraftforge.clie
-t.eve
-t.RegisterGuiOverlaysEve
-t;
-import 
-et.mi
-ecraftforge.clie
-t.eve
-t.RegisterKeyMappi
-gsEve
-t;
-import 
-et.mi
-ecraftforge.clie
-t.eve
-t.Re
-derLevelStageEve
-t;
-import 
-et.mi
-ecraftforge.clie
-t.eve
-t.Re
-derLivi
-gEve
-t;
-import 
-et.mi
-ecraftforge.clie
-t.eve
-t.sou
-d.PlaySou
-dEve
-t;
-import 
-et.mi
-ecraftforge.clie
-t.gui.overlay.Va
-illaGuiOverlay;
-import 
-et.mi
-ecraftforge.commo
-.Mi
-ecraftForge;
-import 
-et.mi
-ecraftforge.eve
-t.TickEve
-t;
-import 
-et.mi
-ecraftforge.eve
-t.e
-tity.E
-tityJoi
-LevelEve
-t;
-import 
-et.mi
-ecraftforge.eve
-t.e
-tity.livi
-g.Livi
-gCha
-geTargetEve
-t;
-import 
-et.mi
-ecraftforge.eve
-t.e
-tity.livi
-g.Livi
-gHurtEve
-t;
-import 
-et.mi
-ecraftforge.eve
-tbus.api.Eve
-tPriority;
-import 
-et.mi
-ecraftforge.eve
-tbus.api.IEve
-tBus;
-import 
-et.mi
-ecraftforge.eve
-tbus.api.SubscribeEve
-t;
-import 
-et.mi
-ecraftforge.fml.ModLoadi
-gCo
-text;
-import 
-et.mi
-ecraftforge.fml.commo
-.Mod;
-import 
-et.mi
-ecraftforge.fml.eve
-t.lifecycle.FMLCommo
-SetupEve
-t;
-import 
-et.mi
-ecraftforge.fml.javafmlmod.FMLJavaModLoadi
-gCo
-text;
-import 
-et.mi
-ecraftforge.fml.loadi
-g.FMLE
-viro
-me
-t;
-import 
-et.mi
-ecraftforge.
-etwork.
-etworkEve
-t;
-import 
-et.mi
-ecraftforge.
-etwork.
-etworkRegistry;
-import 
-et.mi
-ecraftforge.
-etwork.PacketDistributor;
-import 
-et.mi
-ecraftforge.
-etwork.simple.SimpleCha
-
-el;
-import 
-et.mi
-ecraftforge.registries.ForgeRegistries;
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.*;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.*;
+import net.minecraft.world.entity.animal.goat.Goat;
+import net.minecraft.world.entity.monster.*;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ArmorMaterials;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoublePlantBlock;
+import net.minecraft.world.level.block.TallGrassBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.ConfigScreenHandler;
+import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
+import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.client.event.RenderLivingEvent;
+import net.minecraftforge.client.event.sound.PlaySoundEvent;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.network.NetworkEvent;
+import net.minecraftforge.network.NetworkRegistry;
+import net.minecraftforge.network.PacketDistributor;
+import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraftforge.registries.ForgeRegistries;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.*;
-import java.util.fu
-ctio
-.Supplier;
+import java.util.function.Supplier;
 
 @Mod("farcry_stealth")
 public class FarCryStealthMod {
-    public static fi
-al Stri
-g MODID = "farcry_stealth";
-    private static fi
-al Stri
-g PROTOCOL_VERSIO
- = "1";
-    public static fi
-al SimpleCha
-
-el CHA
-
-EL = 
-etworkRegistry.
-ewSimpleCha
-
-el(
-            
-ew ResourceLocatio
-(MODID, "mai
-"),
-            () -> PROTOCOL_VERSIO
-,
-            PROTOCOL_VERSIO
-::equals,
-            PROTOCOL_VERSIO
-::equals
+    public static final String MODID = "farcry_stealth";
+    private static final String PROTOCOL_VERSION = "1";
+    public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
+            new ResourceLocation(MODID, "main"),
+            () -> PROTOCOL_VERSION,
+            PROTOCOL_VERSION::equals,
+            PROTOCOL_VERSION::equals
     );
 
-    private static fi
-al Map<Stri
-g, MobStealthData> SERVER_MOB_DATA = 
-ew HashMap<>();
-    private static fi
-al Set<Stri
-g> PROVOKED_
-EUTRALS = 
-ew HashSet<>();
-    private static fi
-al Map<UUID, Boolea
-> CRAWLI
-G_PLAYERS = 
-ew HashMap<>();
-    private static fi
-al Map<UUID, Lo
-g> RECE
-T_LOUD_SOU
-D = 
-ew HashMap<>();
+    private static final Map<String, MobStealthData> SERVER_MOB_DATA = new HashMap<>();
+    private static final Set<String> PROVOKED_NEUTRALS = new HashSet<>();
+    private static final Map<UUID, Boolean> CRAWLING_PLAYERS = new HashMap<>();
+    private static final Map<UUID, Long> RECENT_LOUD_SOUND = new HashMap<>();
 
-    public static fi
-al Map<I
-teger, I
-teger> CLIE
-T_MOB_STATE = 
-ew HashMap<>();
-    public static fi
-al List<Detectio
-ArcData> CLIE
-T_ARCS = 
-ew ArrayList<>();
-    public static boolea
- CLIE
-T_IS_CRAWLI
-G = false;
-    public static boolea
- CLIE
-T_DEBUG_VISIO
- = false;
+    public static final Map<Integer, Integer> CLIENT_MOB_STATE = new HashMap<>();
+    public static final List<DetectionArcData> CLIENT_ARCS = new ArrayList<>();
+    public static boolean CLIENT_IS_CRAWLING = false;
+    public static boolean CLIENT_DEBUG_VISION = false;
 
     public FarCryStealthMod() {
-        IEve
-tBus modEve
-tBus = FMLJavaModLoadi
-gCo
-text.get().getModEve
-tBus();
-        modEve
-tBus.addListe
-er(this::setup);
-        Mi
-ecraftForge.EVE
-T_BUS.register(this);
+        IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
+        modEventBus.addListener(this::setup);
+        MinecraftForge.EVENT_BUS.register(this);
 
-        if (FMLE
-viro
-me
-t.dist == Dist.CLIE
-T) {
-            modEve
-tBus.addListe
-er(Clie
-tEve
-ts::registerKeys);
-            modEve
-tBus.addListe
-er(Clie
-tEve
-ts::o
-Re
-derGui);
-            Mi
-ecraftForge.EVE
-T_BUS.register(Clie
-tEve
-ts.class);
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            modEventBus.addListener(ClientEvents::registerKeys);
+            modEventBus.addListener(ClientEvents::onRenderGui);
+            MinecraftForge.EVENT_BUS.register(ClientEvents.class);
 
-            ModLoadi
-gCo
-text.get().registerExte
-sio
-Poi
-t(
-                    Co
-figScree
-Ha
-dler.Co
-figScree
-Factory.class,
-                    () -> 
-ew Co
-figScree
-Ha
-dler.Co
-figScree
-Factory((mc, pare
-t) -> 
-ew StealthCo
-figScree
-(pare
-t))
+            ModLoadingContext.get().registerExtensionPoint(
+                    ConfigScreenHandler.ConfigScreenFactory.class,
+                    () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new StealthConfigScreen(parent))
             );
         }
     }
 
-    private void setup(fi
-al FMLCommo
-SetupEve
-t eve
-t) {
-        i
-t id = 0;
-        CHA
-
-EL.registerMessage(id++, CrawlPacket.class, CrawlPacket::e
-code, CrawlPacket::decode, CrawlPacket::ha
-dle);
-        CHA
-
-EL.registerMessage(id++, Sy
-cDetectio
-Packet.class, Sy
-cDetectio
-Packet::e
-code, Sy
-cDetectio
-Packet::decode, Sy
-cDetectio
-Packet::ha
-dle);
-        CHA
-
-EL.registerMessage(id++, Gu
-shotPacket.class, Gu
-shotPacket::e
-code, Gu
-shotPacket::decode, Gu
-shotPacket::ha
-dle);
+    private void setup(final FMLCommonSetupEvent event) {
+        int id = 0;
+        CHANNEL.registerMessage(id++, CrawlPacket.class, CrawlPacket::encode, CrawlPacket::decode, CrawlPacket::handle);
+        CHANNEL.registerMessage(id++, SyncDetectionPacket.class, SyncDetectionPacket::encode, SyncDetectionPacket::decode, SyncDetectionPacket::handle);
+        CHANNEL.registerMessage(id++, GunshotPacket.class, GunshotPacket::encode, GunshotPacket::decode, GunshotPacket::handle);
     }
 
-    private static Stri
-g pairKey(Mob mob, Player player) {
-        retu
- mob.getUUID() + ":" + player.getUUID();
+    private static String pairKey(Mob mob, Player player) {
+        return mob.getUUID() + ":" + player.getUUID();
     }
 
     private static MobStealthData getMobData(Mob mob, Player player) {
-        retu
- SERVER_MOB_DATA.computeIfAbse
-t(pairKey(mob, player), k -> 
-ew MobStealthData());
+        return SERVER_MOB_DATA.computeIfAbsent(pairKey(mob, player), k -> new MobStealthData());
     }
 
-    private static void forcePigli
-Attack(AbstractPigli
- pigli
-, Player player) {
-        pigli
-.setTarget(player);
-        pigli
-.getBrai
-().setMemoryWithExpiry(MemoryModuleType.A
-GRY_AT, player.getUUID(), 600L);
-        pigli
-.getBrai
-().setMemory(MemoryModuleType.ATTACK_TARGET, player);
-    }
-
-    public static boolea
- isWeari
-gGoldArmor(Player player) {
+    public static boolean isWearingGoldArmor(Player player) {
         for (ItemStack armor : player.getArmorSlots()) {
-            if (!armor.isEmpty() && armor.getItem() i
-sta
-ceof ArmorItem armorItem) {
+            if (!armor.isEmpty() && armor.getItem() instanceof ArmorItem armorItem) {
                 if (armorItem.getMaterial() == ArmorMaterials.GOLD) {
-                    retu
- true;
+                    return true;
                 }
             }
         }
-        retu
- false;
+        return false;
     }
 
-    public static boolea
- isStrictlyVa
-illaMob(Mob mob) {
-        retu
- mob i
-sta
-ceof Warde
- || mob i
-sta
-ceof Fox || mob i
-sta
-ceof Pufferfish || mob i
-sta
-ceof Goat;
+    public static boolean isStrictlyVanillaMob(Mob mob) {
+        return mob instanceof Warden
+                || mob instanceof Fox
+                || mob instanceof Pufferfish
+                || mob instanceof Goat
+                || mob instanceof NeutralMob
+                || mob instanceof AbstractPiglin;
     }
 
-    public static boolea
- isVa
-illa
-eutralBehavior(Mob mob, Player player) {
-        if (mob i
-sta
-ceof 
-eutralMob) {
-            retu
- true;
+    public static boolean isVanillaNeutralBehavior(Mob mob, Player player) {
+        if (isStrictlyVanillaMob(mob)) {
+            return true;
         }
-        if (mob i
-sta
-ceof Pigli
- && !(mob i
-sta
-ceof Pigli
-Brute)) {
-            if (PROVOKED_
-EUTRALS.co
-tai
-s(pairKey(mob, player))) {
-                retu
- false;
+        if (mob instanceof Spider) {
+            if (PROVOKED_NEUTRALS.contains(pairKey(mob, player))) {
+                return false;
             }
-            if (isWeari
-gGoldArmor(player)) {
-                retu
- true;
+            if (mob.getLightLevelDependentMagicValue() >= 0.5F) {
+                return true;
             }
         }
-        if (mob i
-sta
-ceof Spider) {
-            if (PROVOKED_
-EUTRALS.co
-tai
-s(pairKey(mob, player))) {
-                retu
- false;
+        if (mob instanceof Drowned) {
+            if (PROVOKED_NEUTRALS.contains(pairKey(mob, player))) {
+                return false;
             }
-            if (mob.getLightLevelDepe
-de
-tMagicValue() >= 0.5F) {
-                retu
- true;
+            if (mob.level().isDay() && !mob.isInWater()) {
+                return true;
             }
         }
-        if (mob i
-sta
-ceof Drow
-ed) {
-            if (PROVOKED_
-EUTRALS.co
-tai
-s(pairKey(mob, player))) {
-                retu
- false;
-            }
-            if (mob.level().isDay() && !mob.isI
-Water()) {
-                retu
- true;
-            }
-        }
-        retu
- false;
+        return false;
     }
 
-    private static boolea
- isHoldi
-gU
-sile
-cedTaczGu
-(Player player) {
-        var stack = player.getMai
-Ha
-dItem();
-        if (stack.isEmpty()) retu
- false;
-        ResourceLocatio
- key = ForgeRegistries.ITEMS.getKey(stack.getItem());
-        if (key == 
-ull || !key.toStri
-g().toLowerCase(Locale.ROOT).co
-tai
-s("tacz")) retu
- false;
-        if (!stack.hasTag()) retu
- true;
-        Stri
-g 
-bt = stack.getTag().toStri
-g().toLowerCase(Locale.ROOT);
-        retu
- !
-bt.co
-tai
-s("sile
-cer") && !
-bt.co
-tai
-s("suppressor") && !
-bt.co
-tai
-s("muffler");
+    private static boolean isHoldingUnsilencedTaczGun(Player player) {
+        var stack = player.getMainHandItem();
+        if (stack.isEmpty()) return false;
+        ResourceLocation key = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        if (key == null || !key.toString().toLowerCase(Locale.ROOT).contains("tacz")) return false;
+        if (!stack.hasTag()) return true;
+        String nbt = stack.getTag().toString().toLowerCase(Locale.ROOT);
+        return !nbt.contains("silencer") && !nbt.contains("suppressor") && !nbt.contains("muffler");
     }
 
-    public static void ha
-dleServerGu
-shot(ServerPlayer shooter) {
-        if (shooter == 
-ull || !isHoldi
-gU
-sile
-cedTaczGu
-(shooter)) retu
-;
+    public static void handleServerGunshot(ServerPlayer shooter) {
+        if (shooter == null || !isHoldingUnsilencedTaczGun(shooter)) return;
         ServerLevel level = shooter.serverLevel();
-        Vec3 pos = shooter.positio
-();
-        RECE
-T_LOUD_SOU
-D.put(shooter.getUUID(), level.getGameTime());
+        Vec3 pos = shooter.position();
+        RECENT_LOUD_SOUND.put(shooter.getUUID(), level.getGameTime());
 
         double radius = 48.0;
-        AABB box = 
-ew AABB(pos.x - radius, pos.y - 24, pos.z - radius, pos.x + radius, pos.y + 24, pos.z + radius);
-        for (Mob mob : level.getE
-titiesOfClass(Mob.class, box)) {
-            if (!(mob i
-sta
-ceof E
-emy) || !mob.isAlive()) co
-ti
-ue;
-            if (isStrictlyVa
-illaMob(mob) || isVa
-illa
-eutralBehavior(mob, shooter)) co
-ti
-ue;
+        AABB box = new AABB(pos.x - radius, pos.y - 24, pos.z - radius, pos.x + radius, pos.y + 24, pos.z + radius);
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, box)) {
+            if (!(mob instanceof Enemy) || !mob.isAlive()) continue;
+            if (isStrictlyVanillaMob(mob) || isVanillaNeutralBehavior(mob, shooter)) continue;
 
             MobStealthData data = getMobData(mob, shooter);
-            data.lastK
-ow
-Pos = pos;
-            data.i
-vestigateTicks = 120;
+            data.lastKnownPos = pos;
+            data.investigateTicks = 120;
             if (data.state < 2) {
                 data.state = 1;
-                data.suspicio
- = Math.max(data.suspicio
-, 85);
-mob.getLookCo
-trol().setLookAt(pos.x, pos.y + 1.0, pos.z, 30.0F, 30.0F);
-mob.get
-avigatio
-().moveTo(pos.x, pos.y, pos.z, 1.25);
-}
-}
-}
-@SubscribeEve
-t
-public void o
-BulletSpaw
-(E
-tityJoi
-LevelEve
-t eve
-t) {
-if (eve
-t.getLevel().isClie
-tSide()) retu
-;
-E
-tity e
-tity = eve
-t.getE
-tity();
-ResourceLocatio
- typeKey = ForgeRegistries.E
-TITY_TYPES.getKey(e
-tity.getType());
-if (typeKey != 
-ull && typeKey.toStri
-g().toLowerCase(Locale.ROOT).co
-tai
-s("bullet")) {
-Player 
-earest = eve
-t.getLevel().get
-earestPlayer(e
-tity, 3.0);
-if (
-earest i
-sta
-ceof ServerPlayer serverPlayer) {
-ha
-dleServerGu
-shot(serverPlayer);
-}
-}
-}
-public static boolea
- isPlayerI
-Grass(Player player) {
-Level level = player.level();
-BlockPos feetPos = player.blockPositio
-();
-BlockPos headPos = BlockPos.co
-tai
-i
-g(player.getX(), player.getEyeY(), player.getZ());
-retu
- isCo
-ceali
-gBlock(level.getBlockState(feetPos)) || isCo
-ceali
-gBlock(level.getBlockState(headPos))
-|| isCo
-ceali
-gBlock(level.getBlockState(feetPos.below()));
-}
-private static boolea
- isCo
-ceali
-gBlock(BlockState state) {
-Block b = state.getBlock();
-retu
- b i
-sta
-ceof TallGrassBlock || b i
-sta
-ceof DoublePla
-tBlock ||
-b == Blocks.GRASS || b == Blocks.TALL_GRASS || b == Blocks.FE
- || b == Blocks.LARGE_FE
- ||
-b == Blocks.SWEET_BERRY_BUSH || b == Blocks.VI
-E || b == Blocks.SEAGRASS || b == Blocks.TALL_SEAGRASS;
-}
-public static boolea
- isWithi
-Visio
-Co
-e(Mob mob, E
-tity target) {
-float headYawRad = mob.getYHeadRot() * Mth.DEG_TO_RAD;
-Vec3 mobLookFlat = 
-ew Vec3(-Math.si
-(headYawRad), 0, Math.cos(headYawRad)).
-ormalize();
-Vec3 toTarget = target.positio
-().subtract(mob.positio
-());
-Vec3 toTargetFlat = 
-ew Vec3(toTarget.x, 0, toTarget.z).
-ormalize();
-if (mobLookFlat.le
-gthSqr() < 0.001 || toTargetFlat.le
-gthSqr() < 0.001) retu
- true;
-double dot = mobLookFlat.dot(toTargetFlat);
-retu
- dot >= 0.4226;
-}
-public static boolea
- hasDirectLi
-eOfSight(Mob mob, E
-tity target) {
-Vec3 start = mob.getEyePositio
-();
-Vec3 e
-d = target.getEyePositio
-();
-BlockHitResult result = mob.level().clip(
-ew ClipCo
-text(
-start, e
-d, ClipCo
-text.Block.VISUAL, ClipCo
-text.Fluid.
-O
-E, mob
-));
-retu
- result.getType() == HitResult.Type.MISS;
-}
-public static boolea
- isLooki
-gAtE
-derma
-Eyes(Player player, E
-derMa
- e
-derma
-) {
-ItemStack helmet = player.getI
-ve
-tory().armor.get(3);
-if (helmet.is(Blocks.CARVED_PUMPKI
-.asItem())) retu
- false;
-Vec3 viewVec = player.getViewVector(1.0F).
-ormalize();
-Vec3 toE
-derma
- = 
-ew Vec3(
-e
-derma
-.getX() - player.getX(),
-e
-derma
-.getEyeY() - player.getEyeY(),
-e
-derma
-.getZ() - player.getZ()
-);
-double dist = toE
-derma
-.le
-gth();
-if (dist > 64.0 || dist < 0.01) retu
- false;
-double dot = viewVec.dot(toE
-derma
-.
-ormalize());
-retu
- dot > 1.0 - 0.025 / dist && hasDirectLi
-eOfSight(e
-derma
-, player);
-}
-private static boolea
- is
-eutralA
-gryAtPlayer(Mob mob, Player player) {
-if (mob i
-sta
-ceof TamableA
-imal tamable && tamable.isTame()) {
-retu
- false;
-}
-if (PROVOKED_
-EUTRALS.co
-tai
-s(pairKey(mob, player))) {
-retu
- true;
-}
-if (mob i
-sta
-ceof 
-eutralMob 
-eutral && player.getUUID().equals(
-eutral.getPersiste
-tA
-gerTarget())) {
-retu
- true;
-}
-if (mob i
-sta
-ceof E
-derMa
- e
-derma
- && isLooki
-gAtE
-derma
-Eyes(player, e
-derma
-)) {
-retu
- true;
-}
-if (mob i
-sta
-ceof AbstractPigli
- pigli
-) {
-Optio
-al<UUID> a
-gryAt = pigli
-.getBrai
-().getMemory(MemoryModuleType.A
-GRY_AT);
-if (a
-gryAt.isPrese
-t() && a
-gryAt.get().equals(player.getUUID())) {
-PROVOKED_
-EUTRALS.add(pairKey(mob, player));
-retu
- true;
-}
-}
-retu
- false;
-}
-@SubscribeEve
-t
-public void o
-PlayerTick(TickEve
-t.PlayerTickEve
-t eve
-t) {
-if (eve
-t.phase != TickEve
-t.Phase.E
-D) retu
-;
-Player player = eve
-t.player;
-boolea
- crawli
-g = player.level().isClie
-tSide ? CLIE
-T_IS_CRAWLI
-G : CRAWLI
-G_PLAYERS.getOrDefault(player.getUUID(), false);
-if (crawli
-g && !player.isSwimmi
-g() && !player.isFallFlyi
-g() && !player.isPasse
-ger()) {
-player.setForcedPose(Pose.SWIMMI
-G);
-} else if (player.getForcedPose() == Pose.SWIMMI
-G) {
-player.setForcedPose(
-ull);
-}
-}
-@SubscribeEve
-t(priority = Eve
-tPriority.LOWEST)
-public void o
-TargetCha
-ge(Livi
-gCha
-geTargetEve
-t eve
-t) {
-if (!(eve
-t.getE
-tity() i
-sta
-ceof Mob mob)) retu
-;
-if (!(eve
-t.get
-ewTarget() i
-sta
-ceof Player player)) retu
-;
-if (player.isCreative() || player.isSpectator()) retu
-;
-if (isStrictlyVa
-illaMob(mob)) retu
-;
-if (isVa
-illa
-eutralBehavior(mob, player)) {
-if (!is
-eutralA
-gryAtPlayer(mob, player)) {
-eve
-t.setCa
-celed(true);
-retu
-;
-}
-MobStealthData data = getMobData(mob, player);
-data.state = 2;
-data.suspicio
- = 100;
-data.lastK
-ow
-Pos = player.positio
-();
-data.lostSightTicks = 0;
-retu
-;
-}
-if (!(mob i
-sta
-ceof E
-emy)) retu
-;
-MobStealthData data = getMobData(mob, player);
-if (data.state == 2) retu
-;
-boolea
- i
-Co
-e = isWithi
-Visio
-Co
-e(mob, player);
-boolea
- ca
-See = hasDirectLi
-eOfSight(mob, player);
-boolea
- isS
-eaki
-g = player.isCrouchi
-g() || CRAWLI
-G_PLAYERS.getOrDefault(player.getUUID(), false);
-boolea
- i
-Grass = isPlayerI
-Grass(player);
-double dist = mob.dista
-ceTo(player);
-lo
-g lastLoud = RECE
-T_LOUD_SOU
-D.getOrDefault(player.getUUID(), 0L);
-if (mob.level().getGameTime() - lastLoud <= 100) {
-if (ca
-See && !(i
-Grass && isS
-eaki
-g && dist > 2.5)) {
-data.state = 2;
-data.suspicio
- = 100;
-data.lastK
-ow
-Pos = player.positio
-();
-if (mob i
-sta
-ceof AbstractPigli
- pigli
-) forcePigli
-Attack(pigli
-, player);
-retu
-;
-} else {
-data.state = 1;
-data.suspicio
- = Math.max(data.suspicio
-, 85);
-if (data.lastK
-ow
-Pos == 
-ull) data.lastK
-ow
-Pos = player.positio
-();
-data.i
-vestigateTicks = 120;
-mob.get
-avigatio
-().moveTo(data.lastK
-ow
-Pos.x, data.lastK
-ow
-Pos.y, data.lastK
-ow
-Pos.z, 1.25);
-eve
-t.setCa
-celed(true);
-retu
-;
-}
-}
-if (!i
-Co
-e || !ca
-See) {
-eve
-t.setCa
-celed(true);
-retu
-;
-}
-if (i
-Grass && isS
-eaki
-g && dist > 2.5) {
-eve
-t.setCa
-celed(true);
-retu
-;
-}
-if (data.suspicio
- < 100) {
-eve
-t.setCa
-celed(true);
-}
-}
-@SubscribeEve
-t
-public void o
-LevelTick(TickEve
-t.LevelTickEve
-t eve
-t) {
-if (eve
-t.phase != TickEve
-t.Phase.E
-D || eve
-t.level.isClie
-tSide) retu
-;
-for (ServerPlayer player : eve
-t.level.getServer().getPlayerList().getPlayers()) {
-if (player.level() != eve
-t.level) co
-ti
-ue;
-List arcs = 
-ew ArrayList<>();
-for (E
-tity e
-tity : eve
-t.level.getE
-tities(player, player.getBou
-di
-gBox().i
-flate(48.0))) {
-if (!(e
-tity i
-sta
-ceof Mob mob) || (!(mob i
-sta
-ceof E
-emy) && !(mob i
-sta
-ceof 
-eutralMob)) || !mob.isAlive()) co
-ti
-ue;
-if (isStrictlyVa
-illaMob(mob)) co
-ti
-ue;
-MobStealthData data = getMobData(mob, player);
-if (isVa
-illa
-eutralBehavior(mob, player)) {
-if (is
-eutralA
-gryAtPlayer(mob, player)) {
-data.state = 2;
-data.suspicio
- = 100;
-data.lastK
-ow
-Pos = player.positio
-();
-} else {
-if (mob.getTarget() == player) {
-mob.setTarget(
-ull);
-}
-if (mob.getLastHurtByMob() == player) {
-mob.setLastHurtByMob(
-ull);
-}
-data.state = 0;
-data.suspicio
- = 0;
-data.lastK
-ow
-Pos = 
-ull;
-}
-if (mob.isAlive() && data.state > 0) {
-arcs.add(
-ew Detectio
-ArcData(mob.getId(), mob.getX(), mob.getZ(), data.suspicio
-, data.state));
-}
-co
-ti
-ue;
-}
-if (eve
-t.level.getGameTime() % 2 != 0) {
-if (mob.isAlive() && (data.state > 0 || data.suspicio
- > 0)) {
-arcs.add(
-ew Detectio
-ArcData(mob.getId(), mob.getX(), mob.getZ(), data.suspicio
-, data.state));
-}
-co
-ti
-ue;
-}
-double followRa
-ge = mob.getAttributeValue(Attributes.FOLLOW_RA
-GE);
-double dist = mob.dista
-ceTo(player);
-boolea
- isCrawli
-g = CRAWLI
-G_PLAYERS.getOrDefault(player.getUUID(), false);
-boolea
- i
-Grass = isPlayerI
-Grass(player);
-boolea
- isS
-eaki
-g = player.isCrouchi
-g() || isCrawli
-g;
-double effectiveRa
-ge = followRa
-ge;
-if (i
-Grass && isS
-eaki
-g) {
-effectiveRa
-ge = 2.5;
-} else if (i
-Grass || isCrawli
-g) {
-effectiveRa
-ge *= 0.4;
-} else if (isS
-eaki
-g) {
-effectiveRa
-ge *= 0.75;
-}
-boolea
- visible
-ow = !player.isCreative() && !player.isSpectator()
-&& dist <= effectiveRa
-ge
-&& isWithi
-Visio
-Co
-e(mob, player)
-&& hasDirectLi
-eOfSight(mob, player);
-if (visible
-ow) {
-data.lastK
-ow
-Pos = player.positio
-();
-data.lostSightTicks = 0;
-data.i
-vestigateTicks = 0;
-if (data.state < 2) {
-i
-t speed = (i
-Grass && isS
-eaki
-g) ? 10 : (dist < 6.0 ? 25 : 12);
-data.suspicio
- += speed;
-data.state = 1;
-mob.getLookCo
-trol().setLookAt(player, 30.0F, 30.0F);
-if (data.suspicio
- >= 100) {
-data.suspicio
- = 100;
-data.state = 2;
-mob.setTarget(player);
-if (mob i
-sta
-ceof AbstractPigli
- pigli
-) {
-forcePigli
-Attack(pigli
-, player);
-}
-}
-} else {
-mob.setTarget(player);
-if (mob i
-sta
-ceof AbstractPigli
- pigli
-) {
-forcePigli
-Attack(pigli
-, player);
-}
-}
-} else {
-if (data.state == 2) {
-if (mob.getTarget() == player) {
-mob.setTarget(
-ull);
-}
-if (mob i
-sta
-ceof AbstractPigli
- pigli
-) {
-pigli
-.getBrai
-().eraseMemory(MemoryModuleType.ATTACK_TARGET);
-}
-data.lostSightTicks += 2;
-if (data.lastK
-ow
-Pos != 
-ull) {
-mob.get
-avigatio
-().moveTo(data.lastK
-ow
-Pos.x, data.lastK
-ow
-Pos.y, data.lastK
-ow
-Pos.z, 1.2);
-}
-if (data.lostSightTicks >= 16) {
-data.state = 1;
-data.suspicio
- = 85;
-data.i
-vestigateTicks = 80;
-}
-} else if (data.state == 1) {
-if (data.lastK
-ow
-Pos != 
-ull && mob.dista
-ceToSqr(data.lastK
-ow
-Pos) > 2.5) {
-mob.get
-avigatio
-().moveTo(data.lastK
-ow
-Pos.x, data.lastK
-ow
-Pos.y, data.lastK
-ow
-Pos.z, 1.2);
-}
-if (data.i
-vestigateTicks > 0) {
-data.i
-vestigateTicks -= 2;
-if (data.lastK
-ow
-Pos != 
-ull && mob.dista
-ceToSqr(data.lastK
-ow
-Pos) <= 4.0) {
-data.i
-vestigateTicks = 0;
-}
-} else {
-data.suspicio
- -= 4;
-if (data.suspicio
- <= 0) {
-data.suspicio
- = 0;
-data.state = 0;
-data.lastK
-ow
-Pos = 
-ull;
-PROVOKED_
-EUTRALS.remove(pairKey(mob, player));
-}
-}
-}
-}
-if (mob.isAlive() && (data.state > 0 || data.suspicio
- > 0)) {
-arcs.add(
-ew Detectio
-ArcData(mob.getId(), mob.getX(), mob.getZ(), data.suspicio
-, data.state));
-}
-}
-CHA
+                data.suspicion = Math.max(data.suspicion, 85);
+                mob.getLookControl().setLookAt(pos.x, pos.y + 1.0, pos.z, 30.0F, 30.0F);
+                mob.getNavigation().moveTo(pos.x, pos.y, pos.z, 1.25);
+            }
+        }
+    }
 
-EL.se
-d(PacketDistributor.PLAYER.with(() -> player), 
-ew Sy
-cDetectio
-Packet(arcs));
-}
-}
-@SubscribeEve
-t
-public void o
-Backstab(Livi
-gHurtEve
-t eve
-t) {
-if (!(eve
-t.getSource().getE
-tity() i
-sta
-ceof Player player)) retu
-;
-if (!(eve
-t.getE
-tity() i
-sta
-ceof Mob target)) retu
-;
-if (isStrictlyVa
-illaMob(target)) retu
-;
-if (target i
-sta
-ceof TamableA
-imal tamable && tamable.isTame()) {
-retu
-;
-}
-if (target i
-sta
-ceof 
-eutralMob 
-eutral) {
-PROVOKED_
-EUTRALS.add(pairKey(target, player));
+    @SubscribeEvent
+    public void onBulletSpawn(EntityJoinLevelEvent event) {
+        if (event.getLevel().isClientSide()) return;
+        Entity entity = event.getEntity();
+        ResourceLocation typeKey = ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
+        if (typeKey != null && typeKey.toString().toLowerCase(Locale.ROOT).contains("bullet")) {
+            Player nearest = event.getLevel().getNearestPlayer(entity, 3.0);
+            if (nearest instanceof ServerPlayer serverPlayer) {
+                handleServerGunshot(serverPlayer);
+            }
+        }
+    }
 
-eutral.setPersiste
-tA
-gerTarget(player.getUUID());
+    public static boolean isPlayerInGrass(Player player) {
+        Level level = player.level();
+        BlockPos feetPos = player.blockPosition();
+        BlockPos headPos = BlockPos.containing(player.getX(), player.getEyeY(), player.getZ());
+        return isConcealingBlock(level.getBlockState(feetPos)) || isConcealingBlock(level.getBlockState(headPos))
+                || isConcealingBlock(level.getBlockState(feetPos.below()));
+    }
 
-eutral.startPersiste
-tA
-gerTimer();
-target.setTarget(player);
-if (target i
-sta
-ceof Bee || target i
-sta
-ceof ZombifiedPigli
- || target i
-sta
-ceof Wolf || target i
-sta
-ceof Dolphi
- || target i
-sta
-ceof PolarBear) {
-AABB swarmBox = target.getBou
-di
-gBox().i
-flate(32.0);
-for (Mob ally : target.level().getE
-titiesOfClass(Mob.class, swarmBox)) {
-if (ally.getClass() == target.getClass() && ally i
-sta
-ceof 
-eutralMob ally
-eutral && ally.isAlive()) {
-if (ally i
-sta
-ceof TamableA
-imal allyTame && allyTame.isTame()) co
-ti
-ue;
-PROVOKED_
-EUTRALS.add(pairKey(ally, player));
-ally
-eutral.setPersiste
-tA
-gerTarget(player.getUUID());
-ally
-eutral.startPersiste
-tA
-gerTimer();
-ally.setTarget(player);
-}
-}
-}
-retu
-;
-}
-if (!(target i
-sta
-ceof E
-emy)) retu
-;
-PROVOKED_
-EUTRALS.add(pairKey(target, player));
-MobStealthData data = getMobData(target, player);
-boolea
- u
-detected = (data.state < 2);
-boolea
- behi
-d = !isWithi
-Visio
-Co
-e(target, player);
-if (!eve
-t.getSource().isI
-direct() && u
-detected && behi
-d) {
-eve
-t.setAmou
-t(eve
-t.getAmou
-t() * 3.0F);
-player.level().playSou
-d(
-ull, target.blockPositio
-(), Sou
-dEve
-ts.PLAYER_ATTACK_CRIT, Sou
-dSource.PLAYERS, 1.0F, 1.2F);
-}
-data.state = 2;
-data.suspicio
- = 100;
-data.lastK
-ow
-Pos = player.positio
-();
-data.lostSightTicks = 0;
-target.getLookCo
-trol().setLookAt(player, 180.0F, 180.0F);
-target.setTarget(player);
-if (target i
-sta
-ceof AbstractPigli
- pigli
-) {
-forcePigli
-Attack(pigli
-, player);
-AABB swarmBox = pigli
-.getBou
-di
-gBox().i
-flate(16.0);
-for (AbstractPigli
- ally : pigli
-.level().getE
-titiesOfClass(AbstractPigli
-.class, swarmBox)) {
-if (ally.isAlive() && !ally.isBaby()) {
-PROVOKED_
-EUTRALS.add(pairKey(ally, player));
-MobStealthData allyData = getMobData(ally, player);
-allyData.state = 2;
-allyData.suspicio
- = 100;
-allyData.lastK
-ow
-Pos = player.positio
-();
-forcePigli
-Attack(ally, player);
-}
-}
-}
-}
-private static class MobStealthData {
-i
-t state = 0;
-i
-t suspicio
- = 0;
-i
-t lostSightTicks = 0;
-i
-t i
-vestigateTicks = 0;
-Vec3 lastK
-ow
-Pos = 
-ull;
-}
-public static class Detectio
-ArcData {
-public fi
-al i
-t mobId;
-public fi
-al double x;
-public fi
-al double z;
-public fi
-al i
-t suspicio
-;
-public fi
-al i
-t state;
-public Detectio
-ArcData(i
-t mobId, double x, double z, i
-t suspicio
-, i
-t state) {
-this.mobId = mobId;
-this.x = x;
-this.z = z;
-this.suspicio
- = suspicio
-;
-this.state = state;
-}
-}
-public static class CrawlPacket {
-private fi
-al boolea
- crawli
-g;
-public CrawlPacket(boolea
- crawli
-g) { this.crawli
-g = crawli
-g; }
-public static void e
-code(CrawlPacket msg, Frie
-dlyByteBuf buf) { buf.writeBoolea
-(msg.crawli
-g); }
-public static CrawlPacket decode(Frie
-dlyByteBuf buf) { retu
- 
-ew CrawlPacket(buf.readBoolea
-()); }
-public static void ha
-dle(CrawlPacket msg, Supplier<
-etworkEve
-t.Co
-text> ctx) {
-ctx.get().e
-queueWork(() -> {
-ServerPlayer se
-der = ctx.get().getSe
-der();
-if (se
-der != 
-ull) {
-CRAWLI
-G_PLAYERS.put(se
-der.getUUID(), msg.crawli
-g);
-}
-});
-ctx.get().setPacketHa
-dled(true);
-}
-}
-public static class Gu
-shotPacket {
-public Gu
-shotPacket() {}
-public static void e
-code(Gu
-shotPacket msg, Frie
-dlyByteBuf buf) {}
-public static Gu
-shotPacket decode(Frie
-dlyByteBuf buf) { retu
- 
-ew Gu
-shotPacket(); }
-public static void ha
-dle(Gu
-shotPacket msg, Supplier<
-etworkEve
-t.Co
-text> ctx) {
-ctx.get().e
-queueWork(() -> {
-ServerPlayer se
-der = ctx.get().getSe
-der();
-if (se
-der != 
-ull) {
-ha
-dleServerGu
-shot(se
-der);
-}
-});
-ctx.get().setPacketHa
-dled(true);
-}
-}
-public static class Sy
-cDetectio
-Packet {
-private fi
-al List<Detectio
-ArcData> arcs;
-public Sy
-cDetectio
-Packet(List arcs) { this.arcs = arcs; }
-public static void e
-code(Sy
-cDetectio
-Packet msg, Frie
-dlyByteBuf buf) {
-buf.writeI
-t(msg.arcs.size());
-for (Detectio
-ArcData arc : msg.arcs) {
-buf.writeI
-t(arc.mobId);
-buf.writeDouble(arc.x);
-buf.writeDouble(arc.z);
-buf.writeI
-t(arc.suspicio
-);
-buf.writeI
-t(arc.state);
-}
-}
-public static Sy
-cDetectio
-Packet decode(Frie
-dlyByteBuf buf) {
-i
-t size = buf.readI
-t();
-List<Detectio
-ArcData> list = 
-ew ArrayList<>(size);
-for (i
-t i = 0; i < size; i++) {
-list.add(
-ew Detectio
-ArcData(buf.readI
-t(), buf.readDouble(), buf.readDouble(), buf.readI
-t(), buf.readI
-t()));
-}
-retu
- 
-ew Sy
-cDetectio
-Packet(list);
-}
-public static void ha
-dle(Sy
-cDetectio
-Packet msg, Supplier<
-etworkEve
-t.Co
-text> ctx) {
-ctx.get().e
-queueWork(() -> {
-CLIE
-T_ARCS.clear();
-CLIE
-T_ARCS.addAll(msg.arcs);
-CLIE
-T_MOB_STATE.clear();
-for (Detectio
-ArcData arc : msg.arcs) {
-CLIE
-T_MOB_STATE.put(arc.mobId, arc.state);
-}
-});
-ctx.get().setPacketHa
-dled(true);
-}
-}
-public static class StealthCo
-figScree
- exte
-ds Scree
- {
-private fi
-al Scree
- pare
-t;
-public StealthCo
-figScree
-(Scree
- pare
-t) {
-super(Compo
-e
-t.literal("Настройки Far Cry Stealth"));
-this.pare
-t = pare
-t;
-}
-private Compo
-e
-t getVisio
-Butto
-Text() {
-retu
- Compo
-e
-t.literal("Видимость конуса обзора мобов: ")
-.appe
-d(CLIE
-T_DEBUG_VISIO
+    private static boolean isConcealingBlock(BlockState state) {
+        Block b = state.getBlock();
+        return b instanceof TallGrassBlock || b instanceof DoublePlantBlock ||
+                b == Blocks.GRASS || b == Blocks.TALL_GRASS || b == Blocks.FERN || b == Blocks.LARGE_FERN ||
+                b == Blocks.SWEET_BERRY_BUSH || b == Blocks.VINE || b == Blocks.SEAGRASS || b == Blocks.TALL_SEAGRASS;
+    }
 
-? Compo
-e
-t.literal("ВКЛ").withStyle(ChatFormatti
-g.GREE
-, ChatFormatti
-g.BOLD)
-: Compo
-e
-t.literal("ВЫКЛ").withStyle(ChatFormatti
-g.RED, ChatFormatti
-g.BOLD));
-}
-@Override
-protected void i
-it() {
-i
-t ce
-terX = this.width / 2;
-i
-t ce
-terY = this.height / 2;
-this.addRe
-derableWidget(Butto
-.builder(getVisio
-Butto
-Text(), bt
- -> {
-CLIE
-T_DEBUG_VISIO
- = !CLIE
-T_DEBUG_VISIO
-;
-bt
-.setMessage(getVisio
-Butto
-Text());
-}).bou
-ds(ce
-terX - 130, ce
-terY - 15, 260, 20).build());
-this.addRe
-derableWidget(Butto
-.builder(Commo
-Compo
-e
-ts.GUI_DO
-E, bt
- -> {
-if (this.mi
-ecraft != 
-ull) {
-this.mi
-ecraft.setScree
-(this.pare
-t);
-}
-}).bou
-ds(ce
-terX - 100, ce
-terY + 25, 200, 20).build());
-}
-@Override
-public void re
-der(
-et.mi
-ecraft.clie
-t.gui.GuiGraphics guiGraphics, i
-t mouseX, i
-t mouseY, float partialTick) {
-this.re
-derBackgrou
-d(guiGraphics);
-guiGraphics.drawCe
-teredStri
-g(this.fo
-t, this.title, this.width / 2, this.height / 2 - 45, 0xFFFFFF);
-super.re
-der(guiGraphics, mouseX, mouseY, partialTick);
-}
-}
-public static class Clie
-tEve
-ts {
-public static fi
-al KeyMappi
-g CRAWL_KEY = 
-ew KeyMappi
-g("key.farcry_stealth.crawl", I
-putCo
-sta
-ts.Type.KEYSYM, GLFW.GLFW_KEY_C, "key.categories.moveme
-t");
-private static lo
-g lastGu
-shotSe
-tMs = 0L;
-public static void registerKeys(RegisterKeyMappi
-gsEve
-t eve
-t) {
-eve
-t.register(CRAWL_KEY);
-}
-@SubscribeEve
-t
-public static void o
-Clie
-tPlaySou
-d(PlaySou
-dEve
-t eve
-t) {
-if (eve
-t.getSou
-d() == 
-ull) retu
-;
-Mi
-ecraft mc = Mi
-ecraft.getI
-sta
-ce();
-if (mc.player == 
-ull || mc.level == 
-ull) retu
-;
-Stri
-g sou
-d
-ame = eve
-t.getSou
-d().getLocatio
-().toStri
-g().toLowerCase(Locale.ROOT);
-if (sou
-d
-ame.co
-tai
-s("tacz") && (sou
-d
-ame.co
-tai
-s("shoot") || sou
-d
-ame.co
-tai
-s("fire") || sou
-d
-ame.co
-tai
-s("shot"))) {
-if (sou
-d
-ame.co
-tai
-s("sile
-ce") || sou
-d
-ame.co
-tai
-s("suppress") || sou
-d
-ame.co
-tai
-s("muffler")) retu
-;
-if (!isHoldi
-gU
-sile
-cedTaczGu
-(mc.player)) retu
-;
-lo
-g 
-ow = System.curre
-tTimeMillis();
-if (
-ow - lastGu
-shotSe
-tMs > 150L) {
-lastGu
-shotSe
-tMs = 
-ow;
-CHA
+    public static boolean isWithinVisionCone(Mob mob, Entity target) {
+        float headYawRad = mob.getYHeadRot() * Mth.DEG_TO_RAD;
+        Vec3 mobLookFlat = new Vec3(-Math.sin(headYawRad), 0, Math.cos(headYawRad)).normalize();
+        Vec3 toTarget = target.position().subtract(mob.position());
+        Vec3 toTargetFlat = new Vec3(toTarget.x, 0, toTarget.z).normalize();
+        if (mobLookFlat.lengthSqr() < 0.001 || toTargetFlat.lengthSqr() < 0.001) return true;
+        double dot = mobLookFlat.dot(toTargetFlat);
+        return dot >= 0.4226;
+    }
 
-EL.se
-dToServer(
-ew Gu
-shotPacket());
-}
-}
-}
-@SubscribeEve
-t
-public static void o
-Clie
-tTick(TickEve
-t.Clie
-tTickEve
-t eve
-t) {
-if (eve
-t.phase != TickEve
-t.Phase.E
-D) retu
-;
-while (CRAWL_KEY.co
-sumeClick()) {
-CLIE
-T_IS_CRAWLI
-G = !CLIE
-T_IS_CRAWLI
-G;
-CHA
+    public static boolean hasDirectLineOfSight(Mob mob, Entity target) {
+        Vec3 start = mob.getEyePosition();
+        Vec3 end = target.getEyePosition();
+        BlockHitResult result = mob.level().clip(new ClipContext(
+                start, end, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mob
+        ));
+        return result.getType() == HitResult.Type.MISS;
+    }
 
-EL.se
-dToServer(
-ew CrawlPacket(CLIE
-T_IS_CRAWLI
-G));
-}
-}
-@SubscribeEve
-t
-public static void o
-Re
-derLivi
-gPost(Re
-derLivi
-gEve
-t.Post eve
-t) {
-if (!(eve
-t.getE
-tity() i
-sta
-ceof Mob mob) || !mob.isAlive()) retu
-;
-I
-teger state = CLIE
-T_MOB_STATE.get(mob.getId());
-if (state == 
-ull || state == 0) retu
-;
-PoseStack poseStack = eve
-t.getPoseStack();
-poseStack.pushPose();
-poseStack.tra
-slate(0.0D, mob.getBbHeight() + 0.65D, 0.0D);
-poseStack.mulPose(Mi
-ecraft.getI
-sta
-ce().getE
-tityRe
-derDispatcher().cameraOrie
-tatio
-());
-poseStack.scale(-0.045F, -0.045F, 0.045F);
-Compo
-e
-t symbol = state == 2
-? Compo
-e
-t.literal("!").withStyle(ChatFormatti
-g.RED, ChatFormatti
-g.BOLD)
-: Compo
-e
-t.literal("?").withStyle(ChatFormatti
-g.YELLOW, ChatFormatti
-g.BOLD);
-Fo
-t fo
-t = Mi
-ecraft.getI
-sta
-ce().fo
-t;
-float x = -fo
-t.width(symbol) / 2.0F;
-fo
-t.drawI
-Batch(symbol, x, 0, 0xFFFFFF, false, poseStack.last().pose(), eve
-t.getMultiBufferSource(), Fo
-t.DisplayMode.
-ORMAL, 0, eve
-t.getPackedLight());
-poseStack.popPose();
-}
-@SubscribeEve
-t
-public static void o
-Re
-derWorldLast(Re
-derLevelStageEve
-t eve
-t) {
-if (!CLIE
-T_DEBUG_VISIO
- || eve
-t.getStage() != Re
-derLevelStageEve
-t.Stage.AFTER_TRA
-SLUCE
-T_BLOCKS) retu
-;
-Mi
-ecraft mc = Mi
-ecraft.getI
-sta
-ce();
-if (mc.player == 
-ull || mc.level == 
-ull) retu
-;
-Vec3 cam = eve
-t.getCamera().getPositio
-();
-PoseStack poseStack = eve
-t.getPoseStack();
-poseStack.pushPose();
-poseStack.tra
-slate(-cam.x, -cam.y, -cam.z);
-Re
-derSystem.e
-ableBle
-d();
-Re
-derSystem.defaultBle
-dFu
-c();
-Re
-derSystem.disableDepthTest();
-Re
-derSystem.setShader(GameRe
-derer::getPositio
-ColorShader);
-Tesselator tesselator = Tesselator.getI
-sta
-ce();
-BufferBuilder buffer = tesselator.getBuilder();
-Matrix4f matrix = poseStack.last().pose();
-float partialTick = eve
-t.getPartialTick();
-buffer.begi
-(VertexFormat.Mode.DEBUG_LI
-ES, DefaultVertexFormat.POSITIO
-_COLOR);
-for (E
-tity e
-tity : mc.level.getE
-tities(mc.player, mc.player.getBou
-di
-gBox().i
-flate(32.0))) {
-if (!(e
-tity i
-sta
-ceof Mob mob) || (!(mob i
-sta
-ceof E
-emy) && !(mob i
-sta
-ceof 
-eutralMob)) || !mob.isAlive()) co
-ti
-ue;
-if (isStrictlyVa
-illaMob(mob) || (isVa
-illa
-eutralBehavior(mob, mc.player) && CLIE
-T_MOB_STATE.getOrDefault(mob.getId(), 0) == 0)) co
-ti
-ue;
-double ra
-ge = mob.getAttributeValue(Attributes.FOLLOW_RA
-GE);
-float headYaw = Mth.rotLerp(partialTick, mob.yHeadRotO, mob.yHeadRot);
-float yaw = headYaw * Mth.DEG_TO_RAD;
-float halfA
-gle = 65.0F * Mth.DEG_TO_RAD;
-double x0 = mob.getX();
-double y0 = mob.getY() + 0.15;
-double z0 = mob.getZ();
-i
-t segme
-ts = 16;
-for (i
-t i = 0; i <= segme
-ts; i++) {
-float a = yaw - halfA
-gle + (2.0F * halfA
-gle * i / segme
-ts);
-double x1 = x0 - Math.si
-(a) * ra
-ge;
-double z1 = z0 + Math.cos(a) * ra
-ge;
-if (i == 0 || i == segme
-ts) {
-buffer.vertex(matrix, (float) x0, (float) y0, (float) z0).color(0.2F, 1.0F, 0.2F, 0.85F).e
-dVertex();
-buffer.vertex(matrix, (float) x1, (float) y0, (float) z1).color(0.2F, 1.0F, 0.2F, 0.85F).e
-dVertex();
-}
-if (i > 0) {
-float prevA = yaw - halfA
-gle + (2.0F * halfA
-gle * (i - 1) / segme
-ts);
-double px = x0 - Math.si
-(prevA) * ra
-ge;
-double pz = z0 + Math.cos(prevA) * ra
-ge;
-buffer.vertex(matrix, (float) px, (float) y0, (float) pz).color(0.2F, 1.0F, 0.2F, 0.85F).e
-dVertex();
-buffer.vertex(matrix, (float) x1, (float) y0, (float) z1).color(0.2F, 1.0F, 0.2F, 0.85F).e
-dVertex();
-}
-}
-}
-tesselator.e
-d();
-Re
-derSystem.e
-ableDepthTest();
-Re
-derSystem.disableBle
-d();
-poseStack.popPose();
-}
-@SubscribeEve
-t
-public static void o
-Re
-derGui(RegisterGuiOverlaysEve
-t eve
-t) {
-eve
-t.registerAbove(Va
-illaGuiOverlay.CROSSHAIR.id(), "farcry_arc_hud", (gui, guiGraphics, partialTick, scree
-Width, scree
-Height) -> {
-Mi
-ecraft mc = Mi
-ecraft.getI
-sta
-ce();
-if (mc.player == 
-ull || mc.optio
-s.hideGui) retu
-;
-i
-t cx = scree
-Width / 2;
-i
-t cy = scree
-Height / 2;
-if (mc.player.isCrouchi
-g() || CLIE
-T_IS_CRAWLI
-G) {
-Stri
-g text = isPlayerI
-Grass(mc.player) ? "[ СКРЫТ В ТРАВЕ ]" : "[ СКРЫТ ]";
-guiGraphics.drawCe
-teredStri
-g(mc.fo
-t, Compo
-e
-t.literal(text).withStyle(ChatFormatti
-g.GREE
-), cx, cy + 28, 0x55FF55);
-}
-if (CLIE
-T_ARCS.isEmpty()) retu
-;
-Re
-derSystem.e
-ableBle
-d();
-Re
-derSystem.defaultBle
-dFu
-c();
-Re
-derSystem.setShader(GameRe
-derer::getPositio
-ColorShader);
-Tesselator tesselator = Tesselator.getI
-sta
-ce();
-BufferBuilder buffer = tesselator.getBuilder();
-for (Detectio
-ArcData arc : CLIE
-T_ARCS) {
-E
-tity mobE
-tity = mc.level != 
-ull ? mc.level.getE
-tity(arc.mobId) : 
-ull;
-if (mobE
-tity != 
-ull && !mobE
-tity.isAlive()) co
-ti
-ue;
-double dx = arc.x - mc.player.getX();
-double dz = arc.z - mc.player.getZ();
-double worldA
-gle = Math.toDegrees(Math.ata
-2(-dx, dz));
-double relA
-gle = Mth.wrapDegrees(worldA
-gle - mc.player.getYRot());
-PoseStack poseStack = guiGraphics.pose();
-poseStack.pushPose();
-poseStack.tra
-slate(cx, cy, 0);
-poseStack.mulPose(com.moja
-g.math.Axis.ZP.rotatio
-Degrees((float) relA
-gle));
-Matrix4f mat = poseStack.last().pose();
-float radius = 36.0F;
-float thick
-ess = 4.0F;
-float maxHalfSpa
- = 38.0F * Mth.DEG_TO_RAD;
-float fillRatio = Mth.clamp(arc.suspicio
- / 100.0F, 0.05F, 1.0F);
-float curre
-tHalfSpa
- = maxHalfSpa
- * fillRatio;
-float r = 1.0F, g = 1.0F, b = 1.0F, a = 0.85F;
-if (arc.state == 2) {
-r = 1.0F; g = 0.2F; b = 0.2F; a = 0.95F;
-} else if (arc.suspicio
- >= 50) {
-r = 1.0F; g = 0.85F; b = 0.2F; a = 0.9F;
-}
-drawArcStrip(buffer, tesselator, mat, radius, thick
-ess, maxHalfSpa
-, 1.0F, 1.0F, 1.0F, 0.22F);
-drawArcStrip(buffer, tesselator, mat, radius, thick
-ess, curre
-tHalfSpa
-, r, g, b, a);
-buffer.begi
-(VertexFormat.Mode.TRIA
-GLES, DefaultVertexFormat.POSITIO
-_COLOR);
-buffer.vertex(mat, -5.0F, -radius, 0).color(r, g, b, a).e
-dVertex();
-buffer.vertex(mat, 5.0F, -radius, 0).color(r, g, b, a).e
-dVertex();
-buffer.vertex(mat, 0.0F, -(radius + 6.0F), 0).color(r, g, b, a).e
-dVertex();
-tesselator.e
-d();
-poseStack.popPose();
-}
-Re
-derSystem.disableBle
-d();
-});
-}
-private static void drawArcStrip(BufferBuilder buffer, Tesselator tesselator, Matrix4f mat, float radius, float thick
-ess, float halfSpa
-, float r, float g, float b, float a) {
-i
-t steps = 20;
-buffer.begi
-(VertexFormat.Mode.TRIA
-GLE_STRIP, DefaultVertexFormat.POSITIO
-_COLOR);
-for (i
-t i = 0; i <= steps; i++) {
-float a
-gle = -halfSpa
- + (2.0F * halfSpa
- * i / steps);
-float si
- = Mth.si
-(a
-gle);
-float cos = Mth.cos(a
-gle);
-float xOuter = si
- * (radius + thick
-ess);
-float yOuter = -cos * (radius + thick
-ess);
-float xI
+    private static boolean isNeutralAngryAtPlayer(Mob mob, Player player) {
+        if (mob instanceof TamableAnimal tamable && tamable.isTame()) {
+            return false;
+        }
+        if (PROVOKED_NEUTRALS.contains(pairKey(mob, player))) {
+            return true;
+        }
+        return mob.getTarget() == player || mob.getLastHurtByMob() == player;
+    }
 
-er = si
- * radius;
-float yI
+    @SubscribeEvent
+    public void onPlayerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        Player player = event.player;
+        boolean crawling = player.level().isClientSide ? CLIENT_IS_CRAWLING : CRAWLING_PLAYERS.getOrDefault(player.getUUID(), false);
+        if (crawling && !player.isSwimming() && !player.isFallFlying() && !player.isPassenger()) {
+            player.setForcedPose(Pose.SWIMMING);
+        } else if (player.getForcedPose() == Pose.SWIMMING) {
+            player.setForcedPose(null);
+        }
+    }
 
-er = -cos * radius;
-buffer.vertex(mat, xOuter, yOuter, 0).color(r, g, b, a).e
-dVertex();
-buffer.vertex(mat, xI
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void onTargetChange(LivingChangeTargetEvent event) {
+        if (!(event.getEntity() instanceof Mob mob)) return;
+        if (!(event.getNewTarget() instanceof Player player)) return;
+        if (player.isCreative() || player.isSpectator()) return;
+        if (isStrictlyVanillaMob(mob)) return;
 
-er, yI
+        if (isVanillaNeutralBehavior(mob, player)) {
+            if (!isNeutralAngryAtPlayer(mob, player)) {
+                event.setCanceled(true);
+                return;
+            }
+            MobStealthData data = getMobData(mob, player);
+            data.state = 2;
+            data.suspicion = 100;
+            data.lastKnownPos = player.position();
+            data.lostSightTicks = 0;
+            return;
+        }
 
-er, 0).color(r, g, b, a).e
-dVertex();
-}
-tesselator.e
-d();
-}
-}
+        if (!(mob instanceof Enemy)) return;
+        MobStealthData data = getMobData(mob, player);
+        if (data.state == 2) return;
+
+        boolean inCone = isWithinVisionCone(mob, player);
+        boolean canSee = hasDirectLineOfSight(mob, player);
+        boolean isSneaking = player.isCrouching() || CRAWLING_PLAYERS.getOrDefault(player.getUUID(), false);
+        boolean inGrass = isPlayerInGrass(player);
+        double dist = mob.distanceTo(player);
+        long lastLoud = RECENT_LOUD_SOUND.getOrDefault(player.getUUID(), 0L);
+
+        if (mob.level().getGameTime() - lastLoud <= 100) {
+            if (canSee && !(inGrass && isSneaking && dist > 2.5)) {
+                data.state = 2;
+                data.suspicion = 100;
+                data.lastKnownPos = player.position();
+                return;
+            } else {
+                data.state = 1;
+                data.suspicion = Math.max(data.suspicion, 85);
+                if (data.lastKnownPos == null) data.lastKnownPos = player.position();
+                data.investigateTicks = 120;
+                mob.getNavigation().moveTo(data.lastKnownPos.x, data.lastKnownPos.y, data.lastKnownPos.z, 1.25);
+                event.setCanceled(true);
+                return;
+            }
+        }
+
+        if (!inCone || !canSee) {
+            event.setCanceled(true);
+            return;
+        }
+        if (inGrass && isSneaking && dist > 2.5) {
+            event.setCanceled(true);
+            return;
+        }
+        if (data.suspicion < 100) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLevelTick(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.level.isClientSide) return;
+
+        for (ServerPlayer player : event.level.getServer().getPlayerList().getPlayers()) {
+            if (player.level() != event.level) continue;
+            List<DetectionArcData> arcs = new ArrayList<>();
+
+            for (Entity entity : event.level.getEntities(player, player.getBoundingBox().inflate(48.0))) {
+                if (!(entity instanceof Mob mob) || !(mob instanceof Enemy) || !mob.isAlive()) continue;
+                if (isStrictlyVanillaMob(mob)) continue;
+
+                MobStealthData data = getMobData(mob, player);
+                if (isVanillaNeutralBehavior(mob, player)) {
+                    if (isNeutralAngryAtPlayer(mob, player)) {
+                        data.state = 2;
+                        data.suspicion = 100;
+                        data.lastKnownPos = player.position();
+                    } else {
+                        if (mob.getTarget() == player) {
+                            mob.setTarget(null);
+                        }
+                        if (mob.getLastHurtByMob() == player) {
+                            mob.setLastHurtByMob(null);
+                        }
+                        data.state = 0;
+                        data.suspicion = 0;
+                        data.lastKnownPos = null;
+                    }
+                    if (mob.isAlive() && data.state > 0) {
+                        arcs.add(new DetectionArcData(mob.getId(), mob.getX(), mob.getZ(), data.suspicion, data.state));
+                    }
+                    continue;
+                }
+
+                if (event.level.getGameTime() % 2 != 0) {
+                    if (mob.isAlive() && (data.state > 0 || data.suspicion > 0)) {
+                        arcs.add(new DetectionArcData(mob.getId(), mob.getX(), mob.getZ(), data.suspicion, data.state));
+                    }
+                    continue;
+                }
+
+                double followRange = mob.getAttributeValue(Attributes.FOLLOW_RANGE);
+                double dist = mob.distanceTo(player);
+                boolean isCrawling = CRAWLING_PLAYERS.getOrDefault(player.getUUID(), false);
+                boolean inGrass = isPlayerInGrass(player);
+                boolean isSneaking = player.isCrouching() || isCrawling;
+
+                double effectiveRange = followRange;
+                if (inGrass && isSneaking) {
+                    effectiveRange = 2.5;
+                } else if (inGrass || isCrawling) {
+                    effectiveRange *= 0.4;
+                } else if (isSneaking) {
+                    effectiveRange *= 0.75;
+                }
+
+                boolean visibleNow = !player.isCreative() && !player.isSpectator()
+                        && dist <= effectiveRange
+                        && isWithinVisionCone(mob, player)
+                        && hasDirectLineOfSight(mob, player);
+
+                if (visibleNow) {
+                    data.lastKnownPos = player.position();
+                    data.lostSightTicks = 0;
+                    data.investigateTicks = 0;
+                    if (data.state < 2) {
+                        int speed = (inGrass && isSneaking) ? 10 : (dist < 6.0 ? 25 : 12);
+                        data.suspicion += speed;
+                        data.state = 1;
+                        mob.getLookControl().setLookAt(player, 30.0F, 30.0F);
+                        if (data.suspicion >= 100) {
+                            data.suspicion = 100;
+                            data.state = 2;
+                            mob.setTarget(player);
+                        }
+                    } else {
+                        mob.setTarget(player);
+                    }
+                } else {
+                    if (data.state == 2) {
+                        if (mob.getTarget() == player) {
+                            mob.setTarget(null);
+                        }
+                        data.lostSightTicks += 2;
+                        if (data.lastKnownPos != null) {
+                            mob.getNavigation().moveTo(data.lastKnownPos.x, data.lastKnownPos.y, data.lastKnownPos.z, 1.2);
+                        }
+                        if (data.lostSightTicks >= 16) {
+                            data.state = 1;
+                            data.suspicion = 85;
+                            data.investigateTicks = 80;
+                        }
+                    } else if (data.state == 1) {
+                        if (data.lastKnownPos != null && mob.distanceToSqr(data.lastKnownPos) > 2.5) {
+                            mob.getNavigation().moveTo(data.lastKnownPos.x, data.lastKnownPos.y, data.lastKnownPos.z, 1.2);
+                        }
+                        if (data.investigateTicks > 0) {
+                            data.investigateTicks -= 2;
+                            if (data.lastKnownPos != null && mob.distanceToSqr(data.lastKnownPos) <= 4.0) {
+                                data.investigateTicks = 0;
+                            }
+                        } else {
+                            data.suspicion -= 4;
+                            if (data.suspicion <= 0) {
+                                data.suspicion = 0;
+                                data.state = 0;
+                                data.lastKnownPos = null;
+                                PROVOKED_NEUTRALS.remove(pairKey(mob, player));
+                            }
+                        }
+                    }
+                }
+
+                if (mob.isAlive() && (data.state > 0 || data.suspicion > 0)) {
+                    arcs.add(new DetectionArcData(mob.getId(), mob.getX(), mob.getZ(), data.suspicion, data.state));
+                }
+            }
+            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncDetectionPacket(arcs));
+        }
+    }
+
+    @SubscribeEvent
+    public void onBackstab(LivingHurtEvent event) {
+        if (!(event.getSource().getEntity() instanceof Player player)) return;
+        if (!(event.getEntity() instanceof Mob target)) return;
+        if (isStrictlyVanillaMob(target)) return;
+        if (!(target instanceof Enemy)) return;
+
+        PROVOKED_NEUTRALS.add(pairKey(target, player));
+        MobStealthData data = getMobData(target, player);
+        boolean undetected = (data.state < 2);
+        boolean behind = !isWithinVisionCone(target, player);
+
+        if (!event.getSource().isIndirect() && undetected && behind) {
+            event.setAmount(event.getAmount() * 3.0F);
+            player.level().playSound(null, target.blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1.0F, 1.2F);
+        }
+
+        data.state = 2;
+        data.suspicion = 100;
+        data.lastKnownPos = player.position();
+        data.lostSightTicks = 0;
+        target.getLookControl().setLookAt(player, 180.0F, 180.0F);
+        target.setTarget(player);
+    }
+
+    private static class MobStealthData {
+        int state = 0;
+        int suspicion = 0;
+        int lostSightTicks = 0;
+        int investigateTicks = 0;
+        Vec3 lastKnownPos = null;
+    }
+
+    public static class DetectionArcData {
+        public final int mobId;
+        public final double x;
+        public final double z;
+        public final int suspicion;
+        public final int state;
+
+        public DetectionArcData(int mobId, double x, double z, int suspicion, int state) {
+            this.mobId = mobId;
+            this.x = x;
+            this.z = z;
+            this.suspicion = suspicion;
+            this.state = state;
+        }
+    }
+
+    public static class CrawlPacket {
+        private final boolean crawling;
+
+        public CrawlPacket(boolean crawling) {
+            this.crawling = crawling;
+        }
+
+        public static void encode(CrawlPacket msg, FriendlyByteBuf buf) {
+            buf.writeBoolean(msg.crawling);
+        }
+
+        public static CrawlPacket decode(FriendlyByteBuf buf) {
+            return new CrawlPacket(buf.readBoolean());
+        }
+
+        public static void handle(CrawlPacket msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer sender = ctx.get().getSender();
+                if (sender != null) {
+                    CRAWLING_PLAYERS.put(sender.getUUID(), msg.crawling);
+                }
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public static class GunshotPacket {
+        public GunshotPacket() {}
+
+        public static void encode(GunshotPacket msg, FriendlyByteBuf buf) {}
+
+        public static GunshotPacket decode(FriendlyByteBuf buf) {
+            return new GunshotPacket();
+        }
+
+        public static void handle(GunshotPacket msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer sender = ctx.get().getSender();
+                if (sender != null) {
+                    handleServerGunshot(sender);
+                }
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public static class SyncDetectionPacket {
+        private final List<DetectionArcData> arcs;
+
+        public SyncDetectionPacket(List<DetectionArcData> arcs) {
+            this.arcs = arcs;
+        }
+
+        public static void encode(SyncDetectionPacket msg, FriendlyByteBuf buf) {
+            buf.writeInt(msg.arcs.size());
+            for (DetectionArcData arc : msg.arcs) {
+                buf.writeInt(arc.mobId);
+                buf.writeDouble(arc.x);
+                buf.writeDouble(arc.z);
+                buf.writeInt(arc.suspicion);
+                buf.writeInt(arc.state);
+            }
+        }
+
+        public static SyncDetectionPacket decode(FriendlyByteBuf buf) {
+            int size = buf.readInt();
+            List<DetectionArcData> list = new ArrayList<>(size);
+            for (int i = 0; i < size; i++) {
+                list.add(new DetectionArcData(buf.readInt(), buf.readDouble(), buf.readDouble(), buf.readInt(), buf.readInt()));
+            }
+            return new SyncDetectionPacket(list);
+        }
+
+        public static void handle(SyncDetectionPacket msg, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                CLIENT_ARCS.clear();
+                CLIENT_ARCS.addAll(msg.arcs);
+                CLIENT_MOB_STATE.clear();
+                for (DetectionArcData arc : msg.arcs) {
+                    CLIENT_MOB_STATE.put(arc.mobId, arc.state);
+                }
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public static class StealthConfigScreen extends Screen {
+        private final Screen parent;
+
+        public StealthConfigScreen(Screen parent) {
+            super(Component.literal("Настройки Far Cry Stealth"));
+            this.parent = parent;
+        }
+
+        private Component getVisionButtonText() {
+            return Component.literal("Видимость конуса обзора мобов: ")
+                    .append(CLIENT_DEBUG_VISION
+                            ? Component.literal("ВКЛ").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD)
+                            : Component.literal("ВЫКЛ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+        }
+
+        @Override
+        protected void init() {
+            int centerX = this.width / 2;
+            int centerY = this.height / 2;
+            this.addRenderableWidget(Button.builder(getVisionButtonText(), btn -> {
+                CLIENT_DEBUG_VISION = !CLIENT_DEBUG_VISION;
+                btn.setMessage(getVisionButtonText());
+            }).bounds(centerX - 130, centerY - 15, 260, 20).build());
+
+            this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, btn -> {
+                if (this.minecraft != null) {
+                    this.minecraft.setScreen(this.parent);
+                }
+            }).bounds(centerX - 100, centerY + 25, 200, 20).build());
+        }
+
+        @Override
+        public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+            this.renderBackground(guiGraphics);
+            guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 45, 0xFFFFFF);
+            super.render(guiGraphics, mouseX, mouseY, partialTick);
+        }
+    }
+
+    public static class ClientEvents {
+        public static final KeyMapping CRAWL_KEY = new KeyMapping("key.farcry_stealth.crawl", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, "key.categories.movement");
+        private static long lastGunshotSentMs = 0L;
+
+        public static void registerKeys(RegisterKeyMappingsEvent event) {
+            event.register(CRAWL_KEY);
+        }
+
+        @SubscribeEvent
+        public static void onClientPlaySound(PlaySoundEvent event) {
+            if (event.getSound() == null) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null || mc.level == null) return;
+
+            String soundName = event.getSound().getLocation().toString().toLowerCase(Locale.ROOT);
+            if (soundName.contains("tacz") && (soundName.contains("shoot") || soundName.contains("fire") || soundName.contains("shot"))) {
+                if (soundName.contains("silence") || soundName.contains("suppress") || soundName.contains("muffler")) return;
+                if (!isHoldingUnsilencedTaczGun(mc.player)) return;
+
+                long now = System.currentTimeMillis();
+                if (now - lastGunshotSentMs > 150L) {
+                    lastGunshotSentMs = now;
+                    CHANNEL.sendToServer(new GunshotPacket());
+                }
+            }
+        }
+
+        @SubscribeEvent
+        public static void onClientTick(TickEvent.ClientTickEvent event) {
+            if (event.phase != TickEvent.Phase.END) return;
+            while (CRAWL_KEY.consumeClick()) {
+                CLIENT_IS_CRAWLING = !CLIENT_IS_CRAWLING;
+                CHANNEL.sendToServer(new CrawlPacket(CLIENT_IS_CRAWLING));
+            }
+        }
+
+        @SubscribeEvent
+        public static void onRenderLivingPost(RenderLivingEvent.Post event) {
+            if (!(event.getEntity() instanceof Mob mob) || !mob.isAlive()) return;
+            Integer state = CLIENT_MOB_STATE.get(mob.getId());
+            if (state == null || state == 0) return;
+
+            PoseStack poseStack = event.getPoseStack();
+            poseStack.pushPose();
+            poseStack.translate(0.0D, mob.getBbHeight() + 0.65D, 0.0D);
+            poseStack.mulPose(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
+            poseStack.scale(-0.045F, -0.045F, 0.045F);
+
+            Component symbol = state == 2
+                    ? Component.literal("!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
+                    : Component.literal("?").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD);
+
+            Font font = Minecraft.getInstance().font;
+            float x = -font.width(symbol) / 2.0F;
+            font.drawInBatch(symbol, x, 0, 0xFFFFFF, false, poseStack.last().pose(), event.getMultiBufferSource(), Font.DisplayMode.NORMAL, 0, event.getPackedLight());
+            poseStack.popPose();
+        }
+
+        @SubscribeEvent
+        public static void onRenderWorldLast(RenderLevelStageEvent event) {
+            if (!CLIENT_DEBUG_VISION || event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null || mc.level == null) return;
+
+            Vec3 cam = event.getCamera().getPosition();
+            PoseStack poseStack = event.getPoseStack();
+            poseStack.pushPose();
+            poseStack.translate(-cam.x, -cam.y, -cam.z);
+
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableDepthTest();
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+            Tesselator tesselator = Tesselator.getInstance();
+            BufferBuilder buffer = tesselator.getBuilder();
+            Matrix4f matrix = poseStack.last().pose();
+            float partialTick = event.getPartialTick();
+
+            buffer.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
+            for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(32.0))) {
+                if (!(entity instanceof Mob mob) || !(mob instanceof Enemy) || !mob.isAlive()) continue;
+                if (isStrictlyVanillaMob(mob) || (isVanillaNeutralBehavior(mob, mc.player) && CLIENT_MOB_STATE.getOrDefault(mob.getId(), 0) == 0)) continue;
+
+                double range = mob.getAttributeValue(Attributes.FOLLOW_RANGE);
+                float headYaw = Mth.rotLerp(partialTick, mob.yHeadRotO, mob.yHeadRot);
+                float yaw = headYaw * Mth.DEG_TO_RAD;
+                float halfAngle = 65.0F * Mth.DEG_TO_RAD;
+
+                double x0 = mob.getX();
+                double y0 = mob.getY() + 0.15;
+                double z0 = mob.getZ();
+                int segments = 16;
+
+                for (int i = 0; i <= segments; i++) {
+                    float a = yaw - halfAngle + (2.0F * halfAngle * i / segments);
+                    double x1 = x0 - Math.sin(a) * range;
+                    double z1 = z0 + Math.cos(a) * range;
+
+                    if (i == 0 || i == segments) {
+                        buffer.vertex(matrix, (float) x0, (float) y0, (float) z0).color(0.2F, 1.0F, 0.2F, 0.85F).endVertex();
+                        buffer.vertex(matrix, (float) x1, (float) y0, (float) z1).color(0.2F, 1.0F, 0.2F, 0.85F).endVertex();
+                    }
+                    if (i > 0) {
+                        float prevA = yaw - halfAngle + (2.0F * halfAngle * (i - 1) / segments);
+                        double px = x0 - Math.sin(prevA) * range;
+                        double pz = z0 + Math.cos(prevA) * range;
+                        buffer.vertex(matrix, (float) px, (float) y0, (float) pz).color(0.2F, 1.0F, 0.2F, 0.85F).endVertex();
+                        buffer.vertex(matrix, (float) x1, (float) y0, (float) z1).color(0.2F, 1.0F, 0.2F, 0.85F).endVertex();
+                    }
+                }
+            }
+            tesselator.end();
+            RenderSystem.enableDepthTest();
+            RenderSystem.disableBlend();
+            poseStack.popPose();
+        }
+
+        @SubscribeEvent
+        public static void onRenderGui(RegisterGuiOverlaysEvent event) {
+            event.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(), "farcry_arc_hud", (gui, guiGraphics, partialTick, screenWidth, screenHeight) -> {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.player == null || mc.options.hideGui) return;
+
+                int cx = screenWidth / 2;
+                int cy = screenHeight / 2;
+
+                if (mc.player.isCrouching() || CLIENT_IS_CRAWLING) {
+                    String text = isPlayerInGrass(mc.player) ? "[ СКРЫТ В ТРАВЕ ]" : "[ СКРЫТ ]";
+                    guiGraphics.drawCenteredString(mc.font, Component.literal(text).withStyle(ChatFormatting.GREEN), cx, cy + 28, 0x55FF55);
+                }
+
+                if (CLIENT_ARCS.isEmpty()) return;
+
+                RenderSystem.enableBlend();
+                RenderSystem.defaultBlendFunc();
+                RenderSystem.setShader(GameRenderer::getPositionColorShader);
+
+                Tesselator tesselator = Tesselator.getInstance();
+                BufferBuilder buffer = tesselator.getBuilder();
+
+                for (DetectionArcData arc : CLIENT_ARCS) {
+                    Entity mobEntity = mc.level != null ? mc.level.getEntity(arc.mobId) : null;
+                    if (mobEntity != null && !mobEntity.isAlive()) continue;
+
+                    double dx = arc.x - mc.player.getX();
+                    double dz = arc.z - mc.player.getZ();
+                    double worldAngle = Math.toDegrees(Math.atan2(-dx, dz));
+                    double relAngle = Mth.wrapDegrees(worldAngle - mc.player.getYRot());
+
+                    PoseStack poseStack = guiGraphics.pose();
+                    poseStack.pushPose();
+                    poseStack.translate(cx, cy, 0);
+                    poseStack.mulPose(com.mojang.math.Axis.ZP.rotationDegrees((float) relAngle));
+
+                    Matrix4f mat = poseStack.last().pose();
+                    float radius = 36.0F;
+                    float thickness = 4.0F;
+                    float maxHalfSpan = 38.0F * Mth.DEG_TO_RAD;
+                    float fillRatio = Mth.clamp(arc.suspicion / 100.0F, 0.05F, 1.0F);
+                    float currentHalfSpan = maxHalfSpan * fillRatio;
+
+                    float r = 1.0F, g = 1.0F, b = 1.0F, a = 0.85F;
+                    if (arc.state == 2) {
+                        r = 1.0F; g = 0.2F; b = 0.2F; a = 0.95F;
+                    } else if (arc.suspicion >= 50) {
+                        r = 1.0F; g = 0.85F; b = 0.2F; a = 0.9F;
+                    }
+
+                    drawArcStrip(buffer, tesselator, mat, radius, thickness, maxHalfSpan, 1.0F, 1.0F, 1.0F, 0.22F);
+                    drawArcStrip(buffer, tesselator, mat, radius, thickness, currentHalfSpan, r, g, b, a);
+
+                    buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
+                    buffer.vertex(mat, -5.0F, -radius, 0).color(r, g, b, a).endVertex();
+                    buffer.vertex(mat, 5.0F, -radius, 0).color(r, g, b, a).endVertex();
+                    buffer.vertex(mat, 0.0F, -(radius + 6.0F), 0).color(r, g, b, a).endVertex();
+                    tesselator.end();
+
+                    poseStack.popPose();
+                }
+                RenderSystem.disableBlend();
+            });
+        }
+
+        private static void drawArcStrip(BufferBuilder buffer, Tesselator tesselator, Matrix4f mat, float radius, float thickness, float halfSpan, float r, float g, float b, float a) {
+            int steps = 20;
+            buffer.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+            for (int i = 0; i <= steps; i++) {
+                float angle = -halfSpan + (2.0F * halfSpan * i / steps);
+                float sin = Mth.sin(angle);
+                float cos = Mth.cos(angle);
+                float xOuter = sin * (radius + thickness);
+                float yOuter = -cos * (radius + thickness);
+                float xInner = sin * radius;
+                float yInner = -cos * radius;
+                buffer.vertex(mat, xOuter, yOuter, 0).color(r, g, b, a).endVertex();
+                buffer.vertex(mat, xInner, yInner, 0).color(r, g, b, a).endVertex();
+            }
+            tesselator.end();
+        }
+    }
 }
