@@ -207,9 +207,10 @@ public class FarCryStealthMod {
     }
 
     public static boolean isWithinVisionCone(Mob mob, Entity target) {
-float headYawRad = mob.getYHeadRot() * Mth.DEG_TO_RAD;
-Vec3 mobLookFlat = new Vec3(-Math.sin(headYawRad), 0, Math.cos(headYawRad)).normalize();
-Vec3 toTarget = target.position().subtract(mob.position());
+        float headYawRad = mob.getYHeadRot() * Mth.DEG_TO_RAD;
+        Vec3 mobLookFlat = new Vec3(-Math.sin(headYawRad), 0, Math.cos(headYawRad)).normalize();
+
+        Vec3 toTarget = target.position().subtract(mob.position());
 Vec3 toTargetFlat = new Vec3(toTarget.x, 0, toTarget.z).normalize();
 if (mobLookFlat.lengthSqr() < 0.001 || toTargetFlat.lengthSqr() < 0.001) return true;
 double dot = mobLookFlat.dot(toTargetFlat);
@@ -222,7 +223,8 @@ BlockHitResult result = mob.level().clip(new ClipContext(
 start, end, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mob
 ));
 return result.getType() == HitResult.Type.MISS;
-}rn    @SubscribeEvent
+}
+        @SubscribeEvent
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Player player = event.player;
@@ -653,8 +655,8 @@ return result.getType() == HitResult.Type.MISS;
             RenderSystem.disableDepthTest();
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
 
-Tesselator tesselator = Tesselator.getInstance();
-BufferBuilder buffer = tesselator.getBuilder();
+            Tesselator tesselator = Tesselator.getInstance();
+            BufferBuilder buffer = tesselator.getBuilder();
 Matrix4f matrix = poseStack.last().pose();
 float partialTick = event.getPartialTick();
 buffer.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
@@ -760,4 +762,4 @@ buffer.vertex(mat, xInner, yInner, 0).color(r, g, b, a).endVertex();
 tesselator.end();
 }
 }
-}rn
+}
