@@ -29,6 +29,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.*;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.monster.*;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
@@ -153,7 +154,7 @@ public class FarCryStealthMod {
     public static boolean isStealthEnemy(Mob mob) {
         if (!(mob instanceof Enemy)) return false;
         if (shouldUseVanillaAI(mob)) return false;
-        if (mob instanceof Piglin && mob.isBaby()) return false;
+        if (mob instanceof AbstractPiglin && mob.isBaby()) return false;
         return true;
     }
 
@@ -287,7 +288,7 @@ public class FarCryStealthMod {
         if (!(event.getNewTarget() instanceof Player player)) return;
         if (player.isCreative() || player.isSpectator()) return;
 
-        // Ванильные условно-враждебные и нейтральные мобы работают строго по своим ванильным правилам без вмешательства
+        // Нейтральные и условно-враждебные мобы управляются только ванильным ИИ
         if (shouldUseVanillaAI(mob)) return;
         if (!isStealthEnemy(mob)) return;
 
