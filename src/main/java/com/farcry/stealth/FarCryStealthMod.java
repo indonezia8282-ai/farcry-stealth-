@@ -210,6 +210,7 @@ public class FarCryStealthMod {
         if (typeKey != null && typeKey.toString().toLowerCase(Locale.ROOT).contains("bullet")) {
             Player nearest = event.getLevel().getNearestPlayer(entity, 3.0);
             if (nearest instanceof ServerPlayer serverPlayer) {
+                RECENT_LOUD_SOUND.put(serverPlayer.getUUID(), event.getLevel().getGameTime());
                 serverPlayer.server.execute(() -> handleServerGunshot(serverPlayer));
             }
         }
@@ -251,6 +252,16 @@ public class FarCryStealthMod {
                 start, end, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mob
         ));
         return result.getType() == HitResult.Type.MISS;
+    }
+
+    private static boolean isCalledFromTacz() {
+        for (StackTraceElement el : Thread.currentThread().getStackTrace()) {
+            String cls = el.getClassName().toLowerCase(Locale.ROOT);
+            if (cls.contains("tacz")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void clearExternalGunshotAggro(Mob mob, Player player) {
@@ -307,6 +318,24 @@ public class FarCryStealthMod {
         }
     }
 
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void onTargetChangeHighest(LivingChangeTargetEvent event) {
+        if (!(event.getEntity() instanceof Mob mob)) return;
+        if (mob.level().isClientSide()) return;
+        if (!(event.getNewTarget() instanceof Player player)) return;
+
+        // Если цель назначается напрямую кодом мода TaCZ (звук выстрела) — блокируем для всех мобов,
+        // чтобы у нейтральных не было агра на выстрелы, а враждебные работали через наш стелс
+        if (isCalledFromTacz()) {
+            event.setCanceled(true);
+            return;
+        }
+
+        if (mob instanceof Piglin && mob.isBaby()) {
+            event.setCanceled(true);
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onTargetChange(LivingChangeTargetEvent event) {
         if (!(event.getEntity() instanceof Mob mob)) return;
@@ -319,10 +348,8 @@ public class FarCryStealthMod {
                 event.setCanceled(true);
                 return;
             }
-            // Если игрок только что выстрелил (в пределах 15 тиков), а сам моб не получал урон от игрока —
-            // блокируем принудительный агр от самого TaCZ на звук выстрела
             long lastLoud = RECENT_LOUD_SOUND.getOrDefault(player.getUUID(), 0L);
-            boolean justShot = (mob.level().getGameTime() - lastLoud <= 15L);
+            boolean justShot = (mob.level().getGameTime() - lastLoud <= 40L);
             boolean hurtByPlayer = (mob.getLastHurtByMob() == player);
             if (justShot && !hurtByPlayer) {
                 event.setCanceled(true);
@@ -381,7 +408,7 @@ public class FarCryStealthMod {
             List<DetectionArcData> arcs = new ArrayList<>();
             long now = event.level.getGameTime();
             long lastLoud = RECENT_LOUD_SOUND.getOrDefault(player.getUUID(), 0L);
-            boolean justShot = (now - lastLoud <= 15L);
+            boolean justShot = (now - lastLoud <= 40L);
 
             for (Entity entity : event.level.getEntities(player, player.getBoundingBox().inflate(48.0))) {
                 if (!(entity instanceof Mob mob) || !mob.isAlive()) continue;
