@@ -128,6 +128,10 @@ public class FarCryStealthMod {
         return SERVER_MOB_DATA.computeIfAbsent(pairKey(mob, player), k -> new MobStealthData());
     }
 
+    /**
+     * Мобы, которые всегда должны работать строго по ванильной механике ИИ
+     * (не реагируют на выстрелы без попадания и не используют шкалу стелса ?/!).
+     */
     public static boolean shouldUseVanillaAI(Mob mob) {
         if (mob instanceof NeutralMob) return true;
         if (mob instanceof Piglin) return true;
@@ -199,6 +203,10 @@ public class FarCryStealthMod {
         }
     }
 
+    /**
+     * Проверка нахождения игрока в высокой растительности (2 блока высотой и выше).
+     * Обычная низкая трава (Blocks.GRASS, Blocks.FERN, Blocks.SEAGRASS) НЕ даёт маскировки.
+     */
     public static boolean isPlayerInTallGrass(Player player) {
         Level level = player.level();
         BlockPos feetPos = player.blockPosition();
@@ -279,6 +287,7 @@ public class FarCryStealthMod {
         if (!(event.getNewTarget() instanceof Player player)) return;
         if (player.isCreative() || player.isSpectator()) return;
 
+        // Ванильные условно-враждебные и нейтральные мобы работают строго по своим ванильным правилам без вмешательства
         if (shouldUseVanillaAI(mob)) return;
         if (!isStealthEnemy(mob)) return;
 
