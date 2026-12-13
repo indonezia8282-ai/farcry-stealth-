@@ -35,8 +35,10 @@ import net.minecraft.world.entity.animal.horse.TraderLlama;
 import net.minecraft.world.entity.monster.*;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -96,7 +98,7 @@ public class FarCryStealthMod {
     private static final Map<String, MobStealthData> SERVER_MOB_DATA = new HashMap<>();
     private static final Map<UUID, Boolean> CRAWLING_PLAYERS = new HashMap<>();
     private static final Map<UUID, Long> RECENT_LOUD_SOUND = new HashMap<>();
-    private static final Set<String> REAL_DAMAGE_PROVOСATIONS = new HashSet<>();
+    private static final Set<String> REAL_DAMAGE_PROVOCATIONS = new HashSet<>();
 
     public static final Map<Integer, Integer> CLIENT_MOB_STATE = new HashMap<>();
     public static final List<DetectionArcData> CLIENT_ARCS = new ArrayList<>();
@@ -170,7 +172,7 @@ public class FarCryStealthMod {
     }
 
     private static boolean isReallyProvokedByPlayer(Mob mob, Player player) {
-        return REAL_DAMAGE_PROVOСATIONS.contains(pairKey(mob, player));
+        return REAL_DAMAGE_PROVOCATIONS.contains(pairKey(mob, player));
     }
 
     private static MobStealthData getMobData(Mob mob, Player player) {
@@ -230,7 +232,6 @@ public class FarCryStealthMod {
         Vec3 pos = shooter.position();
         RECENT_LOUD_SOUND.put(shooter.getUUID(), level.getGameTime());
 
-        // Снимаем фейковый агр от звука выстрела ТОЛЬКО у тех нейтральных мобов, по которым игрок реально не попадал
         AABB neutralBox = shooter.getBoundingBox().inflate(64.0);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, neutralBox)) {
             if (isVanillaConditionalOrNeutral(mob) && !isReallyProvokedByPlayer(mob, shooter)) {
@@ -262,7 +263,12 @@ public class FarCryStealthMod {
         Entity entity = event.getEntity();
         ResourceLocation typeKey = ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
         if (typeKey != null && typeKey.toString().toLowerCase(Locale.ROOT).contains("bullet")) {
-            Player nearest = event.getLevel().getNearestPlayer(entity, 3.0);
+            Player nearest = null;
+            if (entity instanceof Projectile proj && proj.getOwner() instanceof Player owner) {
+                nearest = owner;
+            } else {
+                nearest = event.getLevel().getNearestPlayer(entity, 3.0);
+            }
             if (nearest instanceof ServerPlayer serverPlayer) {
                 RECENT_LOUD_SOUND.put(serverPlayer.getUUID(), event.getLevel().getGameTime());
                 serverPlayer.server.execute(() -> handleServerGunshot(serverPlayer));
@@ -356,7 +362,7 @@ public class FarCryStealthMod {
         CRAWLING_PLAYERS.remove(uuid);
         RECENT_LOUD_SOUND.remove(uuid);
         SERVER_MOB_DATA.keySet().removeIf(k -> k.endsWith(":" + uuid));
-        REAL_DAMAGE_PROVOСATIONS.removeIf(k -> k.endsWith(":" + uuid));
+        REAL_DAMAGE_PROVOCATIONS.removeIf(k -> k.endsWith(":" + uuid));
     }
 
     @SubscribeEvent
@@ -364,7 +370,7 @@ public class FarCryStealthMod {
         UUID uuid = event.getEntity().getUUID();
         CRAWLING_PLAYERS.remove(uuid);
         RECENT_LOUD_SOUND.remove(uuid);
-        REAL_DAMAGE_PROVOСATIONS.removeIf(k -> k.endsWith(":" + uuid));
+        REAL_DAMAGE_PROVOCATIONS.removeIf(k -> k.endsWith(":" + uuid));
     }
 
     @SubscribeEvent
@@ -372,7 +378,7 @@ public class FarCryStealthMod {
         if (event.getEntity() instanceof Mob mob && !mob.level().isClientSide()) {
             String prefix = mob.getUUID() + ":";
             SERVER_MOB_DATA.keySet().removeIf(k -> k.startsWith(prefix));
-            REAL_DAMAGE_PROVOСATIONS.removeIf(k -> k.startsWith(prefix));
+            REAL_DAMAGE_PROVOCATIONS.removeIf(k -> k.startsWith(prefix));
         }
     }
 
@@ -382,7 +388,6 @@ public class FarCryStealthMod {
         if (mob.level().isClientSide()) return;
         if (!(event.getNewTarget() instanceof Player player)) return;
 
-        // Блокируем только назначение цели от звукового события TaCZ (GunSoundAngerEvent), а не при попадании пули!
         if (isCalledFromTaczGunSoundAnger()) {
             event.setCanceled(true);
             return;
@@ -481,11 +486,10 @@ public class FarCryStealthMod {
                         clearFakeLastHurtBy(mob, player);
                         clearExternalGunshotAggro(mob, player);
                     } else if (isReallyProvokedByPlayer(mob, player) && mob.getTarget() == null) {
-                        // Если моб перестал злиться по ванильному таймеру — снимаем метку провокации
                         boolean stillAngry = (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
                                 || (mob.getLastHurtByMob() == player);
                         if (!stillAngry) {
-                            REAL_DAMAGE_PROVOСATIONS.remove(pairKey(mob, player));
+                            REAL_DAMAGE_PROVOCATIONS.remove(pairKey(mob, player));
                         }
                     }
                     continue;
@@ -584,26 +588,84 @@ public class FarCryStealthMod {
         }
     }
 
+    private static Player resolveAttackerPlayer(LivingHurtEvent event) {
+        Entity sourceEntity = event.getSource().getEntity();
+        if (sourceEntity instanceof Player p) return p;
+
+        Entity directEntity = event.getSource().getDirectEntity();
+        if (directEntity instanceof Player p) return p;
+        if (directEntity instanceof Projectile proj && proj.getOwner() instanceof Player p) return p;
+
+        // Если кастомная пуля (например, TaCZ) не наследует Projectile или не передала getOwner в DamageSource
+        if (directEntity != null) {
+            ResourceLocation typeKey = ForgeRegistries.ENTITY_TYPES.getKey(directEntity.getType());
+            if (typeKey != null && typeKey.toString().toLowerCase(Locale.ROOT).contains("bullet")) {
+                UUID bestPlayer = null;
+                long bestTime = 0L;
+                long now = event.getEntity().level().getGameTime();
+                for (Map.Entry<UUID, Long> entry : RECENT_LOUD_SOUND.entrySet()) {
+                    if (now - entry.getValue() <= 60L && entry.getValue() > bestTime) {
+                        bestTime = entry.getValue();
+                        bestPlayer = entry.getKey();
+                    }
+                }
+                if (bestPlayer != null) {
+                    return event.getEntity().level().getPlayerByUUID(bestPlayer);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isSamePackSpecies(Mob target, Mob ally) {
+        if (ally.getClass() == target.getClass()) return true;
+        // Пиглины и брутальные пиглины зовут друг друга на помощь в ваниле
+        if (target instanceof AbstractPiglin && ally instanceof AbstractPiglin) return true;
+        return false;
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onAnyLivingHurt(LivingHurtEvent event) {
         if (!(event.getEntity() instanceof Mob target)) return;
         if (target.level().isClientSide()) return;
 
-        Player attacker = null;
-        if (event.getSource().getEntity() instanceof Player p) {
-            attacker = p;
-        } else if (event.getSource().getDirectEntity() instanceof Player p) {
-            attacker = p;
-        }
+        Player attacker = resolveAttackerPlayer(event);
         if (attacker == null) return;
 
-        // Если игрок нанёс реальный урон (пулей из TaCZ, рукой, мечом и т.д.) — запоминаем реальную провокацию
         if (isVanillaConditionalOrNeutral(target) && !(target instanceof Piglin && target.isBaby())) {
-            REAL_DAMAGE_PROVOСATIONS.add(pairKey(target, attacker));
-            // Также помечаем ближайших сородичей того же вида (для ванильной стайной реакции зомби-пиглинов, волков, пчёл, пиглинов)
-            for (Mob ally : target.level().getEntitiesOfClass(Mob.class, target.getBoundingBox().inflate(32.0))) {
-                if (ally.getClass() == target.getClass() && !(ally instanceof Piglin && ally.isBaby())) {
-                    REAL_DAMAGE_PROVOСATIONS.add(pairKey(ally, attacker));
+            REAL_DAMAGE_PROVOCATIONS.add(pairKey(target, attacker));
+
+            // Определяем ванильный радиус оповещения сородичей
+            double alertRadius = 16.0;
+            if (target instanceof ZombifiedPiglin || target instanceof Wolf || target instanceof Bee) {
+                alertRadius = 32.0;
+            } else if (target instanceof AbstractPiglin) {
+                alertRadius = 16.0;
+            } else if (target instanceof PolarBear) {
+                alertRadius = target.isBaby() ? 41.0 : 16.0;
+            } else if (target instanceof Llama) {
+                alertRadius = 0.0; // Ламы в ваниле не зовут стаю, агрятся только поодиночке
+            }
+
+            if (alertRadius > 0.0) {
+                for (Mob ally : target.level().getEntitiesOfClass(Mob.class, target.getBoundingBox().inflate(alertRadius))) {
+                    if (!ally.isAlive() || (ally instanceof Piglin && ally.isBaby())) continue;
+                    if (!isSamePackSpecies(target, ally)) continue;
+
+                    // Проверяем прямую видимость между атакованным мобом и союзником (как в ванильной механике)
+                    if (!hasDirectLineOfSight(ally, target) && !hasDirectLineOfSight(ally, attacker)) continue;
+
+                    REAL_DAMAGE_PROVOCATIONS.add(pairKey(ally, attacker));
+
+                    // Гарантируем, что ванильная стайная реакция сработает даже если пуля TaCZ нанесла нестандартный урон
+                    if (ally instanceof NeutralMob neutral && !attacker.isCreative() && !attacker.isSpectator()) {
+                        neutral.setPersistentAngerTarget(attacker.getUUID());
+                        neutral.startPersistentAngerTimer();
+                        ally.setTarget(attacker);
+                    } else if (ally instanceof AbstractPiglin piglin && !attacker.isCreative() && !attacker.isSpectator()) {
+                        piglin.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, attacker.getUUID(), 600L);
+                        piglin.setTarget(attacker);
+                    }
                 }
             }
         }
