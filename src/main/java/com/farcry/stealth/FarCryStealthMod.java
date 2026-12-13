@@ -28,8 +28,9 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.*;
 import net.minecraft.world.entity.animal.goat.Goat;
+import net.minecraft.world.entity.animal.horse.Llama;
+import net.minecraft.world.entity.animal.horse.TraderLlama;
 import net.minecraft.world.entity.monster.*;
-import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
@@ -129,32 +130,40 @@ public class FarCryStealthMod {
         return SERVER_MOB_DATA.computeIfAbsent(pairKey(mob, player), k -> new MobStealthData());
     }
 
-    /**
-     * Мобы, которые всегда должны работать строго по ванильной механике ИИ
-     * (не реагируют на выстрелы без попадания и не используют шкалу стелса ?/!).
-     */
-    public static boolean shouldUseVanillaAI(Mob mob) {
-        if (mob instanceof NeutralMob) return true;
+    public static boolean isVanillaConditionalOrNeutral(Mob mob) {
         if (mob instanceof Piglin) return true;
-        if (mob instanceof Warden || mob instanceof Fox || mob instanceof Pufferfish || mob instanceof Goat || mob instanceof Panda) {
-            return true;
-        }
+        if (mob instanceof ZombifiedPiglin) return true;
+        if (mob instanceof Bee) return true;
+        if (mob instanceof Wolf) return true;
+        if (mob instanceof Dolphin) return true;
+        if (mob instanceof PolarBear) return true;
+        if (mob instanceof EnderMan) return true;
+        if (mob instanceof IronGolem) return true;
+        if (mob instanceof Llama || mob instanceof TraderLlama) return true;
+        if (mob instanceof Panda) return true;
+        if (mob instanceof Fox) return true;
+        if (mob instanceof Pufferfish) return true;
+        if (mob instanceof Goat) return true;
+        if (mob instanceof Warden) return true;
+        if (mob instanceof NeutralMob) return true;
+
         if (mob instanceof Spider) {
             int light = mob.level().getMaxLocalRawBrightness(mob.blockPosition());
             return light >= 12;
         }
+
         if (mob instanceof Drowned) {
             boolean isDeepWater = mob.isInWater() && mob.level().getBlockState(mob.blockPosition().above()).getFluidState().isSource();
             boolean isNight = !mob.level().isDay();
             return !isNight && !isDeepWater;
         }
+
         return false;
     }
 
     public static boolean isStealthEnemy(Mob mob) {
         if (!(mob instanceof Enemy)) return false;
-        if (shouldUseVanillaAI(mob)) return false;
-        if (mob instanceof AbstractPiglin && mob.isBaby()) return false;
+        if (isVanillaConditionalOrNeutral(mob)) return false;
         return true;
     }
 
@@ -204,10 +213,6 @@ public class FarCryStealthMod {
         }
     }
 
-    /**
-     * Проверка нахождения игрока в высокой растительности (2 блока высотой и выше).
-     * Обычная низкая трава (Blocks.GRASS, Blocks.FERN, Blocks.SEAGRASS) НЕ даёт маскировки.
-     */
     public static boolean isPlayerInTallGrass(Player player) {
         Level level = player.level();
         BlockPos feetPos = player.blockPosition();
@@ -288,8 +293,13 @@ public class FarCryStealthMod {
         if (!(event.getNewTarget() instanceof Player player)) return;
         if (player.isCreative() || player.isSpectator()) return;
 
-        // Нейтральные и условно-враждебные мобы управляются только ванильным ИИ
-        if (shouldUseVanillaAI(mob)) return;
+        if (isVanillaConditionalOrNeutral(mob)) {
+            if (mob instanceof Piglin && mob.isBaby()) {
+                event.setCanceled(true);
+            }
+            return;
+        }
+
         if (!isStealthEnemy(mob)) return;
 
         MobStealthData data = getMobData(mob, player);
