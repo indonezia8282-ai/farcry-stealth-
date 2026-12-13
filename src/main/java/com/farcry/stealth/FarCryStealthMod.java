@@ -25,26 +25,18 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.*;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.monster.*;
-import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
-import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ArmorItem;
-import net.minecraft.world.item.ArmorMaterials;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
-import net.minecraft.world.level.block.TallGrassBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -62,9 +54,9 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -96,7 +88,6 @@ public class FarCryStealthMod {
     );
 
     private static final Map<String, MobStealthData> SERVER_MOB_DATA = new HashMap<>();
-    private static final Map<String, Long> NEUTRAL_ANGER_UNTIL = new HashMap<>();
     private static final Map<UUID, Boolean> CRAWLING_PLAYERS = new HashMap<>();
     private static final Map<UUID, Long> RECENT_LOUD_SOUND = new HashMap<>();
 
@@ -137,128 +128,29 @@ public class FarCryStealthMod {
         return SERVER_MOB_DATA.computeIfAbsent(pairKey(mob, player), k -> new MobStealthData());
     }
 
-    public static boolean isWearingGoldArmor(Player player) {
-        for (ItemStack armor : player.getArmorSlots()) {
-            if (!armor.isEmpty() && armor.getItem() instanceof ArmorItem armorItem) {
-                if (armorItem.getMaterial() == ArmorMaterials.GOLD) {
-                    return true;
-                }
-            }
+    public static boolean shouldUseVanillaAI(Mob mob) {
+        if (mob instanceof NeutralMob) return true;
+        if (mob instanceof Piglin) return true;
+        if (mob instanceof Warden || mob instanceof Fox || mob instanceof Pufferfish || mob instanceof Goat || mob instanceof Panda) {
+            return true;
+        }
+        if (mob instanceof Spider) {
+            int light = mob.level().getMaxLocalRawBrightness(mob.blockPosition());
+            return light >= 12;
+        }
+        if (mob instanceof Drowned) {
+            boolean isDeepWater = mob.isInWater() && mob.level().getBlockState(mob.blockPosition().above()).getFluidState().isSource();
+            boolean isNight = !mob.level().isDay();
+            return !isNight && !isDeepWater;
         }
         return false;
     }
 
-    public static boolean isPureVanillaMob(Mob mob) {
-        return mob instanceof Warden || mob instanceof Fox || mob instanceof Pufferfish || mob instanceof Goat;
-    }
-
-    public static boolean isConditionalNeutralMob(Mob mob) {
-        return mob instanceof NeutralMob
-                || mob instanceof AbstractPiglin
-                || mob instanceof Spider
-                || mob instanceof Drowned;
-    }
-
-    private static void provokeMob(Mob mob, Player player, long durationTicks) {
-        NEUTRAL_ANGER_UNTIL.put(pairKey(mob, player), mob.level().getGameTime() + durationTicks);
-        if (mob instanceof NeutralMob neutral) {
-            neutral.setPersistentAngerTarget(player.getUUID());
-            neutral.startPersistentAngerTimer();
-        }
-        if (mob instanceof AbstractPiglin piglin) {
-            try {
-                piglin.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, player.getUUID(), durationTicks);
-                piglin.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, player);
-            } catch (Exception ignored) {
-            }
-        }
-        mob.setTarget(player);
-    }
-
-    private static void provokePack(Mob target, Player player, double radius, long durationTicks) {
-        provokeMob(target, player, durationTicks);
-        AABB box = target.getBoundingBox().inflate(radius);
-        for (Mob ally : target.level().getEntitiesOfClass(Mob.class, box)) {
-            if (!ally.isAlive() || ally == target) continue;
-            if (ally instanceof TamableAnimal tame && tame.isTame()) continue;
-            boolean sameGroup = (ally.getClass() == target.getClass())
-                    || (target instanceof AbstractPiglin && ally instanceof AbstractPiglin && !ally.isBaby());
-            if (sameGroup) {
-                provokeMob(ally, player, durationTicks);
-            }
-        }
-    }
-
-    private static void calmNeutralMob(Mob mob, Player player) {
-        if (mob.getTarget() == player) {
-            mob.setTarget(null);
-        }
-        if (mob.getLastHurtByMob() == player) {
-            mob.setLastHurtByMob(null);
-        }
-        if (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget())) {
-            neutral.stopBeingAngry();
-        }
-        if (mob instanceof AbstractPiglin piglin) {
-            try {
-                Optional<UUID> angry = piglin.getBrain().getMemory(MemoryModuleType.ANGRY_AT);
-                if (angry.isPresent() && angry.get().equals(player.getUUID())) {
-                    piglin.getBrain().eraseMemory(MemoryModuleType.ANGRY_AT);
-                    piglin.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
-                }
-            } catch (Exception ignored) {
-            }
-        }
-    }
-
-    public static boolean isLookingAtEndermanEyes(Player player, EnderMan enderman) {
-        ItemStack helmet = player.getInventory().armor.get(3);
-        if (helmet.is(Blocks.CARVED_PUMPKIN.asItem())) return false;
-        Vec3 viewVec = player.getViewVector(1.0F).normalize();
-        Vec3 toEnderman = new Vec3(
-                enderman.getX() - player.getX(),
-                enderman.getEyeY() - player.getEyeY(),
-                enderman.getZ() - player.getZ()
-        );
-        double dist = toEnderman.length();
-        if (dist > 64.0 || dist < 0.01) return false;
-        double dot = viewVec.dot(toEnderman.normalize());
-        return dot > 1.0 - 0.025 / dist && hasDirectLineOfSight(enderman, player);
-    }
-
-    private static boolean shouldNeutralBeAngry(Mob mob, Player player) {
-        if (mob instanceof TamableAnimal tamable && tamable.isTame()) {
-            return false;
-        }
-        long now = mob.level().getGameTime();
-        String key = pairKey(mob, player);
-        if (NEUTRAL_ANGER_UNTIL.getOrDefault(key, 0L) > now) {
-            return true;
-        }
-        if (mob instanceof EnderMan enderman && isLookingAtEndermanEyes(player, enderman)) {
-            NEUTRAL_ANGER_UNTIL.put(key, now + 600L);
-            return true;
-        }
-        if (mob instanceof PolarBear bear && !bear.isBaby()) {
-            List<PolarBear> cubs = bear.level().getEntitiesOfClass(PolarBear.class, bear.getBoundingBox().inflate(8.0), PolarBear::isBaby);
-            if (!cubs.isEmpty() && bear.distanceTo(player) <= 8.0 && hasDirectLineOfSight(bear, player)) {
-                NEUTRAL_ANGER_UNTIL.put(key, now + 400L);
-                return true;
-            }
-        }
-        if (mob instanceof PiglinBrute) {
-            return true;
-        }
-        if (mob instanceof Piglin && !isWearingGoldArmor(player)) {
-            return true;
-        }
-        if (mob instanceof Spider && mob.getLightLevelDependentMagicValue() < 0.5F) {
-            return true;
-        }
-        if (mob instanceof Drowned && (!mob.level().isDay() || mob.isInWater())) {
-            return true;
-        }
-        return false;
+    public static boolean isStealthEnemy(Mob mob) {
+        if (!(mob instanceof Enemy)) return false;
+        if (shouldUseVanillaAI(mob)) return false;
+        if (mob instanceof Piglin && mob.isBaby()) return false;
+        return true;
     }
 
     private static boolean isHoldingUnsilencedTaczGun(Player player) {
@@ -280,8 +172,7 @@ public class FarCryStealthMod {
         double radius = 48.0;
         AABB box = new AABB(pos.x - radius, pos.y - 24, pos.z - radius, pos.x + radius, pos.y + 24, pos.z + radius);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, box)) {
-            if (!(mob instanceof Enemy) || !mob.isAlive()) continue;
-            if (isPureVanillaMob(mob) || isConditionalNeutralMob(mob)) continue;
+            if (!mob.isAlive() || !isStealthEnemy(mob)) continue;
 
             MobStealthData data = getMobData(mob, shooter);
             data.lastKnownPos = pos;
@@ -308,54 +199,23 @@ public class FarCryStealthMod {
         }
     }
 
-    @SubscribeEvent
-    public void onBlockBreak(BlockEvent.BreakEvent event) {
-        Player player = event.getPlayer();
-        if (player == null || player.isCreative()) return;
-        BlockState state = event.getState();
-        if (state.is(Blocks.BEE_NEST) || state.is(Blocks.BEEHIVE)) {
-            AABB box = new AABB(event.getPos()).inflate(24.0);
-            for (Bee bee : player.level().getEntitiesOfClass(Bee.class, box)) {
-                provokeMob(bee, player, 600L);
-            }
-        } else if (state.getBlock().getDescriptionId().contains("gold") || state.is(Blocks.CHEST) || state.is(Blocks.BARREL) || state.is(Blocks.ENDER_CHEST)) {
-            AABB box = new AABB(event.getPos()).inflate(16.0);
-            for (Piglin piglin : player.level().getEntitiesOfClass(Piglin.class, box)) {
-                if (!piglin.isBaby()) {
-                    provokeMob(piglin, player, 600L);
-                }
-            }
-        }
-    }
-
-    @SubscribeEvent
-    public void onContainerOpen(PlayerInteractEvent.RightClickBlock event) {
-        Player player = event.getEntity();
-        if (player == null || player.level().isClientSide() || player.isCreative()) return;
-        BlockState state = event.getLevel().getBlockState(event.getPos());
-        if (state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST) || state.is(Blocks.BARREL) || state.is(Blocks.SHULKER_BOX)) {
-            AABB box = new AABB(event.getPos()).inflate(16.0);
-            for (Piglin piglin : player.level().getEntitiesOfClass(Piglin.class, box)) {
-                if (!piglin.isBaby()) {
-                    provokeMob(piglin, player, 600L);
-                }
-            }
-        }
-    }
-
-    public static boolean isPlayerInGrass(Player player) {
+    public static boolean isPlayerInTallGrass(Player player) {
         Level level = player.level();
         BlockPos feetPos = player.blockPosition();
         BlockPos headPos = BlockPos.containing(player.getX(), player.getEyeY(), player.getZ());
-        return isConcealingBlock(level.getBlockState(feetPos)) || isConcealingBlock(level.getBlockState(headPos))
-                || isConcealingBlock(level.getBlockState(feetPos.below()));
+        return isConcealingTallBlock(level.getBlockState(feetPos))
+                || isConcealingTallBlock(level.getBlockState(headPos))
+                || isConcealingTallBlock(level.getBlockState(feetPos.below()));
     }
 
-    private static boolean isConcealingBlock(BlockState state) {
+    private static boolean isConcealingTallBlock(BlockState state) {
         Block b = state.getBlock();
-        return b instanceof TallGrassBlock || b instanceof DoublePlantBlock ||
-                b == Blocks.GRASS || b == Blocks.TALL_GRASS || b == Blocks.FERN || b == Blocks.LARGE_FERN ||
-                b == Blocks.SWEET_BERRY_BUSH || b == Blocks.VINE || b == Blocks.SEAGRASS || b == Blocks.TALL_SEAGRASS;
+        return b instanceof DoublePlantBlock
+                || b == Blocks.TALL_GRASS
+                || b == Blocks.LARGE_FERN
+                || b == Blocks.TALL_SEAGRASS
+                || b == Blocks.SWEET_BERRY_BUSH
+                || b == Blocks.VINE;
     }
 
     public static boolean isWithinVisionCone(Mob mob, Entity target) {
@@ -389,34 +249,51 @@ public class FarCryStealthMod {
         }
     }
 
+    @SubscribeEvent
+    public void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        UUID uuid = event.getEntity().getUUID();
+        CRAWLING_PLAYERS.remove(uuid);
+        RECENT_LOUD_SOUND.remove(uuid);
+        SERVER_MOB_DATA.keySet().removeIf(k -> k.endsWith(":" + uuid));
+    }
+
+    @SubscribeEvent
+    public void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        UUID uuid = event.getEntity().getUUID();
+        CRAWLING_PLAYERS.remove(uuid);
+        RECENT_LOUD_SOUND.remove(uuid);
+    }
+
+    @SubscribeEvent
+    public void onMobDeath(LivingDeathEvent event) {
+        if (event.getEntity() instanceof Mob mob && !mob.level().isClientSide()) {
+            String prefix = mob.getUUID() + ":";
+            SERVER_MOB_DATA.keySet().removeIf(k -> k.startsWith(prefix));
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onTargetChange(LivingChangeTargetEvent event) {
         if (!(event.getEntity() instanceof Mob mob)) return;
         if (mob.level().isClientSide()) return;
         if (!(event.getNewTarget() instanceof Player player)) return;
         if (player.isCreative() || player.isSpectator()) return;
-        if (isPureVanillaMob(mob)) return;
 
-        if (isConditionalNeutralMob(mob)) {
-            if (!shouldNeutralBeAngry(mob, player)) {
-                event.setCanceled(true);
-            }
-            return;
-        }
+        if (shouldUseVanillaAI(mob)) return;
+        if (!isStealthEnemy(mob)) return;
 
-        if (!(mob instanceof Enemy)) return;
         MobStealthData data = getMobData(mob, player);
         if (data.state == 2) return;
 
         boolean inCone = isWithinVisionCone(mob, player);
         boolean canSee = hasDirectLineOfSight(mob, player);
         boolean isSneaking = player.isCrouching() || CRAWLING_PLAYERS.getOrDefault(player.getUUID(), false);
-        boolean inGrass = isPlayerInGrass(player);
+        boolean inTallGrass = isPlayerInTallGrass(player);
         double dist = mob.distanceTo(player);
         long lastLoud = RECENT_LOUD_SOUND.getOrDefault(player.getUUID(), 0L);
 
         if (mob.level().getGameTime() - lastLoud <= 100) {
-            if (canSee && !(inGrass && isSneaking && dist > 2.5)) {
+            if (canSee && !(inTallGrass && isSneaking && dist > 2.5)) {
                 data.state = 2;
                 data.suspicion = 100;
                 data.lastKnownPos = player.position();
@@ -436,7 +313,7 @@ public class FarCryStealthMod {
             event.setCanceled(true);
             return;
         }
-        if (inGrass && isSneaking && dist > 2.5) {
+        if (inTallGrass && isSneaking && dist > 2.5) {
             event.setCanceled(true);
             return;
         }
@@ -456,18 +333,12 @@ public class FarCryStealthMod {
 
             for (Entity entity : event.level.getEntities(player, player.getBoundingBox().inflate(48.0))) {
                 if (!(entity instanceof Mob mob) || !mob.isAlive()) continue;
-                if (isPureVanillaMob(mob)) continue;
 
-                if (isConditionalNeutralMob(mob)) {
-                    if (!shouldNeutralBeAngry(mob, player)) {
-                        calmNeutralMob(mob, player);
-                    } else if (mob.getTarget() == null && mob.distanceTo(player) <= 24.0) {
-                        mob.setTarget(player);
-                    }
+                if (!isStealthEnemy(mob)) {
+                    SERVER_MOB_DATA.remove(pairKey(mob, player));
                     continue;
                 }
 
-                if (!(mob instanceof Enemy)) continue;
                 MobStealthData data = getMobData(mob, player);
 
                 if (now % 2 != 0) {
@@ -480,13 +351,13 @@ public class FarCryStealthMod {
                 double followRange = mob.getAttributeValue(Attributes.FOLLOW_RANGE);
                 double dist = mob.distanceTo(player);
                 boolean isCrawling = CRAWLING_PLAYERS.getOrDefault(player.getUUID(), false);
-                boolean inGrass = isPlayerInGrass(player);
+                boolean inTallGrass = isPlayerInTallGrass(player);
                 boolean isSneaking = player.isCrouching() || isCrawling;
 
                 double effectiveRange = followRange;
-                if (inGrass && isSneaking) {
+                if (inTallGrass && isSneaking) {
                     effectiveRange = 2.5;
-                } else if (inGrass || isCrawling) {
+                } else if (inTallGrass || isCrawling) {
                     effectiveRange *= 0.4;
                 } else if (isSneaking) {
                     effectiveRange *= 0.75;
@@ -502,7 +373,7 @@ public class FarCryStealthMod {
                     data.lostSightTicks = 0;
                     data.investigateTicks = 0;
                     if (data.state < 2) {
-                        int speed = (inGrass && isSneaking) ? 10 : (dist < 6.0 ? 25 : 12);
+                        int speed = (inTallGrass && isSneaking) ? 10 : (dist < 6.0 ? 25 : 12);
                         data.suspicion += speed;
                         data.state = 1;
                         mob.getLookControl().setLookAt(player, 30.0F, 30.0F);
@@ -561,20 +432,8 @@ public class FarCryStealthMod {
         if (!(event.getSource().getEntity() instanceof Player player)) return;
         if (!(event.getEntity() instanceof Mob target)) return;
         if (target.level().isClientSide()) return;
-        if (isPureVanillaMob(target)) return;
 
-        if (isConditionalNeutralMob(target)) {
-            if (target instanceof TamableAnimal tame && tame.isTame()) return;
-            if (target instanceof Bee || target instanceof ZombifiedPiglin || target instanceof Wolf
-                    || target instanceof Dolphin || target instanceof PolarBear || target instanceof AbstractPiglin) {
-                provokePack(target, player, 32.0, 600L);
-            } else {
-                provokeMob(target, player, 600L);
-            }
-            return;
-        }
-
-        if (!(target instanceof Enemy)) return;
+        if (!isStealthEnemy(target)) return;
 
         MobStealthData data = getMobData(target, player);
         boolean undetected = (data.state < 2);
@@ -774,6 +633,11 @@ public class FarCryStealthMod {
         @SubscribeEvent
         public static void onClientTick(TickEvent.ClientTickEvent event) {
             if (event.phase != TickEvent.Phase.END) return;
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null || !mc.player.isAlive()) {
+                CLIENT_IS_CRAWLING = false;
+                return;
+            }
             while (CRAWL_KEY.consumeClick()) {
                 CLIENT_IS_CRAWLING = !CLIENT_IS_CRAWLING;
                 CHANNEL.sendToServer(new CrawlPacket(CLIENT_IS_CRAWLING));
@@ -825,8 +689,7 @@ public class FarCryStealthMod {
 
             buffer.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
             for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(32.0))) {
-                if (!(entity instanceof Mob mob) || !(mob instanceof Enemy) || !mob.isAlive()) continue;
-                if (isPureVanillaMob(mob) || isConditionalNeutralMob(mob)) continue;
+                if (!(entity instanceof Mob mob) || !mob.isAlive() || !isStealthEnemy(mob)) continue;
 
                 double range = mob.getAttributeValue(Attributes.FOLLOW_RANGE);
                 float headYaw = Mth.rotLerp(partialTick, mob.yHeadRotO, mob.yHeadRot);
@@ -871,8 +734,9 @@ public class FarCryStealthMod {
                 int cx = screenWidth / 2;
                 int cy = screenHeight / 2;
 
-                if (mc.player.isCrouching() || CLIENT_IS_CRAWLING) {
-                    String text = isPlayerInGrass(mc.player) ? "[ СКРЫТ В ТРАВЕ ]" : "[ СКРЫТ ]";
+                boolean isSpotted = CLIENT_MOB_STATE.containsValue(2);
+                if (!isSpotted && (mc.player.isCrouching() || CLIENT_IS_CRAWLING)) {
+                    String text = isPlayerInTallGrass(mc.player) ? "[ СКРЫТ В ТРАВЕ ]" : "[ СКРЫТ ]";
                     guiGraphics.drawCenteredString(mc.font, Component.literal(text).withStyle(ChatFormatting.GREEN), cx, cy + 28, 0x55FF55);
                 }
 
