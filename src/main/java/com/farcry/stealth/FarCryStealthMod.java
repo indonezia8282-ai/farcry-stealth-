@@ -96,6 +96,7 @@ public class FarCryStealthMod {
     private static final Map<String, MobStealthData> SERVER_MOB_DATA = new HashMap<>();
     private static final Map<UUID, Boolean> CRAWLING_PLAYERS = new HashMap<>();
     private static final Map<UUID, Long> RECENT_LOUD_SOUND = new HashMap<>();
+    private static final Set<String> REAL_DAMAGE_PROVOСATIONS = new HashSet<>();
 
     public static final Map<Integer, Integer> CLIENT_MOB_STATE = new HashMap<>();
     public static final List<DetectionArcData> CLIENT_ARCS = new ArrayList<>();
@@ -149,6 +150,7 @@ public class FarCryStealthMod {
     }
 
     private static void clearFakeLastHurtBy(Mob mob, Player player) {
+        if (isReallyProvokedByPlayer(mob, player)) return;
         initReflection();
         try {
             if (mob.getLastHurtByMob() == player) {
@@ -165,6 +167,10 @@ public class FarCryStealthMod {
 
     private static String pairKey(Mob mob, Player player) {
         return mob.getUUID() + ":" + player.getUUID();
+    }
+
+    private static boolean isReallyProvokedByPlayer(Mob mob, Player player) {
+        return REAL_DAMAGE_PROVOСATIONS.contains(pairKey(mob, player));
     }
 
     private static MobStealthData getMobData(Mob mob, Player player) {
@@ -224,10 +230,10 @@ public class FarCryStealthMod {
         Vec3 pos = shooter.position();
         RECENT_LOUD_SOUND.put(shooter.getUUID(), level.getGameTime());
 
-        // Мгновенно снимаем поддельное lastHurtByMob, которое GunSoundAngerEvent вешает на NeutralMob
+        // Снимаем фейковый агр от звука выстрела ТОЛЬКО у тех нейтральных мобов, по которым игрок реально не попадал
         AABB neutralBox = shooter.getBoundingBox().inflate(64.0);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, neutralBox)) {
-            if (isVanillaConditionalOrNeutral(mob)) {
+            if (isVanillaConditionalOrNeutral(mob) && !isReallyProvokedByPlayer(mob, shooter)) {
                 clearFakeLastHurtBy(mob, shooter);
                 clearExternalGunshotAggro(mob, shooter);
             }
@@ -302,10 +308,10 @@ public class FarCryStealthMod {
         return result.getType() == HitResult.Type.MISS;
     }
 
-    private static boolean isCalledFromTacz() {
+    private static boolean isCalledFromTaczGunSoundAnger() {
         for (StackTraceElement el : Thread.currentThread().getStackTrace()) {
-            String cls = el.getClassName().toLowerCase(Locale.ROOT);
-            if (cls.contains("tacz")) {
+            String cls = el.getClassName();
+            if (cls.contains("GunSoundAngerEvent")) {
                 return true;
             }
         }
@@ -313,6 +319,7 @@ public class FarCryStealthMod {
     }
 
     private static void clearExternalGunshotAggro(Mob mob, Player player) {
+        if (isReallyProvokedByPlayer(mob, player)) return;
         if (mob.getTarget() == player) {
             mob.setTarget(null);
         }
@@ -349,6 +356,7 @@ public class FarCryStealthMod {
         CRAWLING_PLAYERS.remove(uuid);
         RECENT_LOUD_SOUND.remove(uuid);
         SERVER_MOB_DATA.keySet().removeIf(k -> k.endsWith(":" + uuid));
+        REAL_DAMAGE_PROVOСATIONS.removeIf(k -> k.endsWith(":" + uuid));
     }
 
     @SubscribeEvent
@@ -356,6 +364,7 @@ public class FarCryStealthMod {
         UUID uuid = event.getEntity().getUUID();
         CRAWLING_PLAYERS.remove(uuid);
         RECENT_LOUD_SOUND.remove(uuid);
+        REAL_DAMAGE_PROVOСATIONS.removeIf(k -> k.endsWith(":" + uuid));
     }
 
     @SubscribeEvent
@@ -363,6 +372,7 @@ public class FarCryStealthMod {
         if (event.getEntity() instanceof Mob mob && !mob.level().isClientSide()) {
             String prefix = mob.getUUID() + ":";
             SERVER_MOB_DATA.keySet().removeIf(k -> k.startsWith(prefix));
+            REAL_DAMAGE_PROVOСATIONS.removeIf(k -> k.startsWith(prefix));
         }
     }
 
@@ -372,7 +382,8 @@ public class FarCryStealthMod {
         if (mob.level().isClientSide()) return;
         if (!(event.getNewTarget() instanceof Player player)) return;
 
-        if (isCalledFromTacz()) {
+        // Блокируем только назначение цели от звукового события TaCZ (GunSoundAngerEvent), а не при попадании пули!
+        if (isCalledFromTaczGunSoundAnger()) {
             event.setCanceled(true);
             return;
         }
@@ -394,9 +405,11 @@ public class FarCryStealthMod {
                 event.setCanceled(true);
                 return;
             }
-            // Если моб сагрился в течение 20 тиков после выстрела без реального урона — отменяем фейковый агр от звука TaCZ
+            if (isReallyProvokedByPlayer(mob, player)) {
+                return;
+            }
             long lastLoud = RECENT_LOUD_SOUND.getOrDefault(player.getUUID(), 0L);
-            if (mob.level().getGameTime() - lastLoud <= 20L && mob.hurtTime == 0) {
+            if (mob.level().getGameTime() - lastLoud <= 20L) {
                 clearFakeLastHurtBy(mob, player);
                 event.setCanceled(true);
             }
@@ -464,9 +477,16 @@ public class FarCryStealthMod {
                     if (mob instanceof Piglin && mob.isBaby()) {
                         clearFakeLastHurtBy(mob, player);
                         clearExternalGunshotAggro(mob, player);
-                    } else if (justShot && mob.hurtTime == 0) {
+                    } else if (justShot && !isReallyProvokedByPlayer(mob, player)) {
                         clearFakeLastHurtBy(mob, player);
                         clearExternalGunshotAggro(mob, player);
+                    } else if (isReallyProvokedByPlayer(mob, player) && mob.getTarget() == null) {
+                        // Если моб перестал злиться по ванильному таймеру — снимаем метку провокации
+                        boolean stillAngry = (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
+                                || (mob.getLastHurtByMob() == player);
+                        if (!stillAngry) {
+                            REAL_DAMAGE_PROVOСATIONS.remove(pairKey(mob, player));
+                        }
                     }
                     continue;
                 }
@@ -561,6 +581,31 @@ public class FarCryStealthMod {
                 }
             }
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncDetectionPacket(arcs));
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void onAnyLivingHurt(LivingHurtEvent event) {
+        if (!(event.getEntity() instanceof Mob target)) return;
+        if (target.level().isClientSide()) return;
+
+        Player attacker = null;
+        if (event.getSource().getEntity() instanceof Player p) {
+            attacker = p;
+        } else if (event.getSource().getDirectEntity() instanceof Player p) {
+            attacker = p;
+        }
+        if (attacker == null) return;
+
+        // Если игрок нанёс реальный урон (пулей из TaCZ, рукой, мечом и т.д.) — запоминаем реальную провокацию
+        if (isVanillaConditionalOrNeutral(target) && !(target instanceof Piglin && target.isBaby())) {
+            REAL_DAMAGE_PROVOСATIONS.add(pairKey(target, attacker));
+            // Также помечаем ближайших сородичей того же вида (для ванильной стайной реакции зомби-пиглинов, волков, пчёл, пиглинов)
+            for (Mob ally : target.level().getEntitiesOfClass(Mob.class, target.getBoundingBox().inflate(32.0))) {
+                if (ally.getClass() == target.getClass() && !(ally instanceof Piglin && ally.isBaby())) {
+                    REAL_DAMAGE_PROVOСATIONS.add(pairKey(ally, attacker));
+                }
+            }
         }
     }
 
