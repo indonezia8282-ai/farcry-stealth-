@@ -26,11 +26,13 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.*;
 import net.minecraft.world.entity.animal.goat.Goat;
 import net.minecraft.world.entity.animal.horse.Llama;
 import net.minecraft.world.entity.animal.horse.TraderLlama;
 import net.minecraft.world.entity.monster.*;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
@@ -251,6 +253,25 @@ public class FarCryStealthMod {
         return result.getType() == HitResult.Type.MISS;
     }
 
+    private static void clearExternalGunshotAggro(Mob mob, Player player) {
+        if (mob.getTarget() == player) {
+            mob.setTarget(null);
+        }
+        if (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget())) {
+            neutral.stopBeingAngry();
+        }
+        if (mob instanceof AbstractPiglin piglin) {
+            try {
+                Optional<UUID> angry = piglin.getBrain().getMemory(MemoryModuleType.ANGRY_AT);
+                if (angry.isPresent() && angry.get().equals(player.getUUID())) {
+                    piglin.getBrain().eraseMemory(MemoryModuleType.ANGRY_AT);
+                    piglin.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     @SubscribeEvent
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
@@ -295,6 +316,15 @@ public class FarCryStealthMod {
 
         if (isVanillaConditionalOrNeutral(mob)) {
             if (mob instanceof Piglin && mob.isBaby()) {
+                event.setCanceled(true);
+                return;
+            }
+            // Если игрок только что выстрелил (в пределах 15 тиков), а сам моб не получал урон от игрока —
+            // блокируем принудительный агр от самого TaCZ на звук выстрела
+            long lastLoud = RECENT_LOUD_SOUND.getOrDefault(player.getUUID(), 0L);
+            boolean justShot = (mob.level().getGameTime() - lastLoud <= 15L);
+            boolean hurtByPlayer = (mob.getLastHurtByMob() == player);
+            if (justShot && !hurtByPlayer) {
                 event.setCanceled(true);
             }
             return;
@@ -350,9 +380,21 @@ public class FarCryStealthMod {
             if (player.level() != event.level) continue;
             List<DetectionArcData> arcs = new ArrayList<>();
             long now = event.level.getGameTime();
+            long lastLoud = RECENT_LOUD_SOUND.getOrDefault(player.getUUID(), 0L);
+            boolean justShot = (now - lastLoud <= 15L);
 
             for (Entity entity : event.level.getEntities(player, player.getBoundingBox().inflate(48.0))) {
                 if (!(entity instanceof Mob mob) || !mob.isAlive()) continue;
+
+                if (isVanillaConditionalOrNeutral(mob)) {
+                    SERVER_MOB_DATA.remove(pairKey(mob, player));
+                    if (mob instanceof Piglin && mob.isBaby()) {
+                        clearExternalGunshotAggro(mob, player);
+                    } else if (justShot && mob.getLastHurtByMob() != player) {
+                        clearExternalGunshotAggro(mob, player);
+                    }
+                    continue;
+                }
 
                 if (!isStealthEnemy(mob)) {
                     SERVER_MOB_DATA.remove(pairKey(mob, player));
