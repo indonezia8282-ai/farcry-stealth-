@@ -22,6 +22,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.Pose;
@@ -77,6 +78,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
+import java.lang.reflect.Field;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -100,6 +102,10 @@ public class FarCryStealthMod {
     public static boolean CLIENT_IS_CRAWLING = false;
     public static boolean CLIENT_DEBUG_VISION = false;
 
+    private static Field LAST_HURT_BY_MOB_FIELD = null;
+    private static Field LAST_HURT_BY_PLAYER_FIELD = null;
+    private static boolean REFLECTION_INITIALIZED = false;
+
     public FarCryStealthMod() {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         modEventBus.addListener(this::setup);
@@ -122,6 +128,39 @@ public class FarCryStealthMod {
         CHANNEL.registerMessage(id++, CrawlPacket.class, CrawlPacket::encode, CrawlPacket::decode, CrawlPacket::handle);
         CHANNEL.registerMessage(id++, SyncDetectionPacket.class, SyncDetectionPacket::encode, SyncDetectionPacket::decode, SyncDetectionPacket::handle);
         CHANNEL.registerMessage(id++, GunshotPacket.class, GunshotPacket::encode, GunshotPacket::decode, GunshotPacket::handle);
+    }
+
+    private static void initReflection() {
+        if (REFLECTION_INITIALIZED) return;
+        REFLECTION_INITIALIZED = true;
+        for (Field f : LivingEntity.class.getDeclaredFields()) {
+            if (f.getType() == LivingEntity.class) {
+                f.setAccessible(true);
+                if (LAST_HURT_BY_MOB_FIELD == null) {
+                    LAST_HURT_BY_MOB_FIELD = f;
+                }
+            } else if (f.getType() == Player.class) {
+                f.setAccessible(true);
+                if (LAST_HURT_BY_PLAYER_FIELD == null) {
+                    LAST_HURT_BY_PLAYER_FIELD = f;
+                }
+            }
+        }
+    }
+
+    private static void clearFakeLastHurtBy(Mob mob, Player player) {
+        initReflection();
+        try {
+            if (mob.getLastHurtByMob() == player) {
+                if (LAST_HURT_BY_MOB_FIELD != null) {
+                    LAST_HURT_BY_MOB_FIELD.set(mob, null);
+                }
+                if (LAST_HURT_BY_PLAYER_FIELD != null) {
+                    LAST_HURT_BY_PLAYER_FIELD.set(mob, null);
+                }
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private static String pairKey(Mob mob, Player player) {
@@ -184,6 +223,15 @@ public class FarCryStealthMod {
         ServerLevel level = shooter.serverLevel();
         Vec3 pos = shooter.position();
         RECENT_LOUD_SOUND.put(shooter.getUUID(), level.getGameTime());
+
+        // Мгновенно снимаем поддельное lastHurtByMob, которое GunSoundAngerEvent вешает на NeutralMob
+        AABB neutralBox = shooter.getBoundingBox().inflate(64.0);
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, neutralBox)) {
+            if (isVanillaConditionalOrNeutral(mob)) {
+                clearFakeLastHurtBy(mob, shooter);
+                clearExternalGunshotAggro(mob, shooter);
+            }
+        }
 
         double radius = 48.0;
         AABB box = new AABB(pos.x - radius, pos.y - 24, pos.z - radius, pos.x + radius, pos.y + 24, pos.z + radius);
@@ -324,8 +372,6 @@ public class FarCryStealthMod {
         if (mob.level().isClientSide()) return;
         if (!(event.getNewTarget() instanceof Player player)) return;
 
-        // Если цель назначается напрямую кодом мода TaCZ (звук выстрела) — блокируем для всех мобов,
-        // чтобы у нейтральных не было агра на выстрелы, а враждебные работали через наш стелс
         if (isCalledFromTacz()) {
             event.setCanceled(true);
             return;
@@ -348,10 +394,10 @@ public class FarCryStealthMod {
                 event.setCanceled(true);
                 return;
             }
+            // Если моб сагрился в течение 20 тиков после выстрела без реального урона — отменяем фейковый агр от звука TaCZ
             long lastLoud = RECENT_LOUD_SOUND.getOrDefault(player.getUUID(), 0L);
-            boolean justShot = (mob.level().getGameTime() - lastLoud <= 40L);
-            boolean hurtByPlayer = (mob.getLastHurtByMob() == player);
-            if (justShot && !hurtByPlayer) {
+            if (mob.level().getGameTime() - lastLoud <= 20L && mob.hurtTime == 0) {
+                clearFakeLastHurtBy(mob, player);
                 event.setCanceled(true);
             }
             return;
@@ -408,7 +454,7 @@ public class FarCryStealthMod {
             List<DetectionArcData> arcs = new ArrayList<>();
             long now = event.level.getGameTime();
             long lastLoud = RECENT_LOUD_SOUND.getOrDefault(player.getUUID(), 0L);
-            boolean justShot = (now - lastLoud <= 40L);
+            boolean justShot = (now - lastLoud <= 20L);
 
             for (Entity entity : event.level.getEntities(player, player.getBoundingBox().inflate(48.0))) {
                 if (!(entity instanceof Mob mob) || !mob.isAlive()) continue;
@@ -416,8 +462,10 @@ public class FarCryStealthMod {
                 if (isVanillaConditionalOrNeutral(mob)) {
                     SERVER_MOB_DATA.remove(pairKey(mob, player));
                     if (mob instanceof Piglin && mob.isBaby()) {
+                        clearFakeLastHurtBy(mob, player);
                         clearExternalGunshotAggro(mob, player);
-                    } else if (justShot && mob.getLastHurtByMob() != player) {
+                    } else if (justShot && mob.hurtTime == 0) {
+                        clearFakeLastHurtBy(mob, player);
                         clearExternalGunshotAggro(mob, player);
                     }
                     continue;
