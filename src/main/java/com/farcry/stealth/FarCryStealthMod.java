@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -36,7 +37,10 @@ import net.minecraft.world.entity.monster.*;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.piglin.PiglinAi;
+import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.npc.WanderingTrader;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ClipContext;
@@ -181,6 +185,26 @@ public class FarCryStealthMod {
         return SERVER_MOB_DATA.computeIfAbsent(pairKey(mob, player), k -> new MobStealthData());
     }
 
+    private static boolean isNautilusEntity(Mob mob) {
+        ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(mob.getType());
+        if (key == null) return false;
+        String path = key.getPath().toLowerCase(Locale.ROOT);
+        return path.contains("nautilus");
+    }
+
+    private static boolean isBabyBlockedFromAttacking(Mob mob) {
+        if (!mob.isBaby()) return false;
+        // Детёныши пиглинов, волков, белых медведей, лам, панд и наутилусов не атакуют в ваниле
+        if (mob instanceof Piglin) return true;
+        if (mob instanceof Wolf) return true;
+        if (mob instanceof PolarBear) return true;
+        if (mob instanceof Llama || mob instanceof TraderLlama) return true;
+        if (mob instanceof Panda) return true;
+        if (isNautilusEntity(mob)) return true;
+        // Детёныши зомби-пиглинов, пчёл, дельфинов, лис и коз атакуют в Java Edition
+        return false;
+    }
+
     public static boolean isVanillaConditionalOrNeutral(Mob mob) {
         if (mob instanceof Piglin) return true;
         if (mob instanceof ZombifiedPiglin) return true;
@@ -198,11 +222,19 @@ public class FarCryStealthMod {
         if (mob instanceof Warden) return true;
         if (mob instanceof NeutralMob) return true;
 
+        // Наутилус и зомби-наутилус (зомби-наутилус враждебен только с утопленником-наездником)
+        if (isNautilusEntity(mob)) {
+            if (mob.isVehicle()) return false;
+            return true;
+        }
+
+        // Паук и пещерный паук: при освещении 12+ нейтральны, при <= 11 используют стелс-систему
         if (mob instanceof Spider) {
             int light = mob.level().getMaxLocalRawBrightness(mob.blockPosition());
             return light >= 12;
         }
 
+        // Утопленник: днём на суше или мелководье (1 блок) нейтрален; ночью или в глубокой воде (2+) — стелс-система
         if (mob instanceof Drowned) {
             boolean isDeepWater = mob.isInWater() && mob.level().getBlockState(mob.blockPosition().above()).getFluidState().isSource();
             boolean isNight = !mob.level().isDay();
@@ -395,7 +427,7 @@ public class FarCryStealthMod {
             return;
         }
 
-        if (mob instanceof Piglin && mob.isBaby()) {
+        if (isBabyBlockedFromAttacking(mob)) {
             event.setCanceled(true);
         }
     }
@@ -408,7 +440,19 @@ public class FarCryStealthMod {
         if (player.isCreative() || player.isSpectator()) return;
 
         if (isVanillaConditionalOrNeutral(mob)) {
-            if (mob instanceof Piglin && mob.isBaby()) {
+            if (isBabyBlockedFromAttacking(mob)) {
+                event.setCanceled(true);
+                return;
+            }
+            if (mob instanceof IronGolem golem && golem.isPlayerCreated()) {
+                event.setCanceled(true);
+                return;
+            }
+            if (mob instanceof Wolf wolf && wolf.isTame()) {
+                event.setCanceled(true);
+                return;
+            }
+            if (mob instanceof Panda panda && !panda.isAggressive()) {
                 event.setCanceled(true);
                 return;
             }
@@ -481,7 +525,7 @@ public class FarCryStealthMod {
 
                 if (isVanillaConditionalOrNeutral(mob)) {
                     SERVER_MOB_DATA.remove(pairKey(mob, player));
-                    if (mob instanceof Piglin && mob.isBaby()) {
+                    if (isBabyBlockedFromAttacking(mob)) {
                         clearFakeLastHurtBy(mob, player);
                         clearExternalGunshotAggro(mob, player);
                     } else if (justShot && !isReallyProvokedByPlayer(mob, player)) {
@@ -598,7 +642,7 @@ public class FarCryStealthMod {
         }
     }
 
-    private static Player resolveAttackerPlayer(net.minecraft.world.damagesource.DamageSource source, Mob target) {
+    private static Player resolveAttackerPlayer(DamageSource source, LivingEntity target) {
         Entity sourceEntity = source.getEntity();
         if (sourceEntity instanceof Player p) return p;
 
@@ -652,39 +696,127 @@ public class FarCryStealthMod {
         }
     }
 
+    private static void provokeSpecificMob(Mob mob, Player attacker) {
+        if (!mob.isAlive() || isBabyBlockedFromAttacking(mob)) return;
+        if (mob instanceof IronGolem golem && golem.isPlayerCreated()) return;
+        if (mob instanceof Wolf wolf && wolf.isTame()) return;
+        if (mob instanceof Panda panda && !panda.isAggressive()) return;
+
+        REAL_DAMAGE_PROVOCATIONS.add(pairKey(mob, attacker));
+
+        if (mob instanceof AbstractPiglin piglin) {
+            triggerVanillaPiglinAnger(piglin, attacker);
+        } else if (mob instanceof NeutralMob neutral) {
+            neutral.setPersistentAngerTarget(attacker.getUUID());
+            neutral.startPersistentAngerTimer();
+            mob.setTarget(attacker);
+        } else {
+            mob.setTarget(attacker);
+        }
+    }
+
     private static void provokeMobAndPack(Mob target, Player attacker) {
         if (attacker == null || attacker.isCreative() || attacker.isSpectator()) return;
-        if (!isVanillaConditionalOrNeutral(target) || (target instanceof Piglin && target.isBaby())) return;
+        if (!isVanillaConditionalOrNeutral(target)) return;
 
-        REAL_DAMAGE_PROVOCATIONS.add(pairKey(target, attacker));
+        // Определяем ванильный радиус и правила группового оповещения по точному списку
+        double alertRadius = 0.0;
+        int maxHelpers = Integer.MAX_VALUE;
+        boolean checkLineOfSight = true;
 
-        double alertRadius = 16.0;
-        if (target instanceof ZombifiedPiglin || target instanceof Wolf || target instanceof Bee) {
-            alertRadius = 32.0;
-        } else if (target instanceof AbstractPiglin) {
+        if (target instanceof AbstractPiglin) {
+            // Пиглины (включая удар по детёнышу или брутальному пиглину): зовут взрослых пиглинов в радиусе 16 блоков
             alertRadius = 16.0;
+        } else if (target instanceof ZombifiedPiglin) {
+            // Зомбифицированные пиглины: радиус 32 блока (по высоте 10 блоков в ваниле)
+            alertRadius = 32.0;
+        } else if (target instanceof Bee) {
+            // Пчёлы: весь рой в радиусе 22 блоков
+            alertRadius = 22.0;
+        } else if (target instanceof Wolf wolf) {
+            // Неприрученные волки: стая в радиусе 16 блоков (щенки не атакуют)
+            if (!wolf.isTame()) {
+                alertRadius = 16.0;
+            }
+        } else if (target instanceof Dolphin) {
+            // Дельфины: вся группа рядом (включая детёнышей в Java Edition)
+            alertRadius = 24.0;
         } else if (target instanceof PolarBear) {
-            alertRadius = target.isBaby() ? 41.0 : 16.0;
-        } else if (target instanceof Llama) {
+            // Белые медведи: удар по медвежонку -> все взрослые в 41 блоке; удар по взрослому -> 1-2 ближайших в 16 блоках
+            if (target.isBaby()) {
+                alertRadius = 41.0;
+            } else {
+                alertRadius = 16.0;
+                maxHelpers = 2;
+            }
+        } else if (target instanceof EnderMan
+                || target instanceof IronGolem
+                || target instanceof Llama
+                || target instanceof TraderLlama
+                || target instanceof Panda
+                || target instanceof Fox
+                || target instanceof Pufferfish
+                || target instanceof Goat
+                || target instanceof Spider
+                || target instanceof Drowned
+                || isNautilusEntity(target)) {
+            // Одиночная провокация при прямом попадании по самому мобу
             alertRadius = 0.0;
         }
 
+        // Провоцируем саму цель (если это не детёныш, которому запрещено атаковать)
+        provokeSpecificMob(target, attacker);
+
         if (alertRadius > 0.0) {
-            for (Mob ally : target.level().getEntitiesOfClass(Mob.class, target.getBoundingBox().inflate(alertRadius))) {
-                if (!ally.isAlive() || (ally instanceof Piglin && ally.isBaby())) continue;
+            AABB searchBox = (target instanceof ZombifiedPiglin)
+                    ? target.getBoundingBox().inflate(32.0, 10.0, 32.0)
+                    : target.getBoundingBox().inflate(alertRadius);
+
+            List<Mob> allies = target.level().getEntitiesOfClass(Mob.class, searchBox);
+            allies.sort(Comparator.comparingDouble(m -> m.distanceToSqr(target)));
+
+            int helpersAlerted = 0;
+            for (Mob ally : allies) {
+                if (ally == target || !ally.isAlive()) continue;
+                if (isBabyBlockedFromAttacking(ally)) continue;
                 if (!isSamePackSpecies(target, ally)) continue;
-                if (ally != target && !hasDirectLineOfSight(ally, target) && !hasDirectLineOfSight(ally, attacker)) continue;
+                if (ally instanceof Wolf w && w.isTame()) continue;
+                if (checkLineOfSight && !hasDirectLineOfSight(ally, target) && !hasDirectLineOfSight(ally, attacker)) continue;
 
-                REAL_DAMAGE_PROVOCATIONS.add(pairKey(ally, attacker));
+                provokeSpecificMob(ally, attacker);
+                helpersAlerted++;
+                if (helpersAlerted >= maxHelpers) break;
+            }
+        }
+    }
 
-                if (ally instanceof AbstractPiglin piglin) {
-                    triggerVanillaPiglinAnger(piglin, attacker);
-                } else if (ally instanceof NeutralMob neutral) {
-                    neutral.setPersistentAngerTarget(attacker.getUUID());
-                    neutral.startPersistentAngerTimer();
-                    ally.setTarget(attacker);
-                } else {
-                    ally.setTarget(attacker);
+    private static void handleIndirectProvocations(LivingEntity victim, Player attacker) {
+        if (attacker == null || attacker.isCreative() || attacker.isSpectator()) return;
+
+        // 1. Удар по деревенскому жителю -> агрятся деревенские железные големы вокруг
+        if (victim instanceof Villager) {
+            for (IronGolem golem : victim.level().getEntitiesOfClass(IronGolem.class, victim.getBoundingBox().inflate(24.0))) {
+                if (golem.isAlive() && !golem.isPlayerCreated()) {
+                    provokeSpecificMob(golem, attacker);
+                }
+            }
+        }
+
+        // 2. Удар по странствующему торговцу -> агрятся его ламы торговца
+        if (victim instanceof WanderingTrader) {
+            for (TraderLlama llama : victim.level().getEntitiesOfClass(TraderLlama.class, victim.getBoundingBox().inflate(16.0))) {
+                if (llama.isAlive() && !llama.isBaby()) {
+                    provokeSpecificMob(llama, attacker);
+                }
+            }
+        }
+
+        // 3. Доверяющие лисы заступаются за игрока, которому доверяют (если обидчик — другой игрок или моб)
+        if (victim instanceof Player trustedPlayer) {
+            Entity offender = attacker;
+            for (Fox fox : trustedPlayer.level().getEntitiesOfClass(Fox.class, trustedPlayer.getBoundingBox().inflate(16.0))) {
+                if (fox.isAlive() && offender != trustedPlayer) {
+                    fox.setTarget(trustedPlayer); // Ванильный ИИ лис проверяет доверие через UUID в памяти/NBT
                 }
             }
         }
@@ -692,22 +824,28 @@ public class FarCryStealthMod {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onAnyLivingAttack(LivingAttackEvent event) {
-        if (!(event.getEntity() instanceof Mob target)) return;
-        if (target.level().isClientSide()) return;
-        Player attacker = resolveAttackerPlayer(event.getSource(), target);
-        if (attacker != null) {
+        LivingEntity victim = event.getEntity();
+        if (victim.level().isClientSide()) return;
+        Player attacker = resolveAttackerPlayer(event.getSource(), victim);
+        if (attacker == null) return;
+
+        if (victim instanceof Mob target) {
             provokeMobAndPack(target, attacker);
         }
+        handleIndirectProvocations(victim, attacker);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onAnyLivingHurt(LivingHurtEvent event) {
-        if (!(event.getEntity() instanceof Mob target)) return;
-        if (target.level().isClientSide()) return;
-        Player attacker = resolveAttackerPlayer(event.getSource(), target);
-        if (attacker != null) {
+        LivingEntity victim = event.getEntity();
+        if (victim.level().isClientSide()) return;
+        Player attacker = resolveAttackerPlayer(event.getSource(), victim);
+        if (attacker == null) return;
+
+        if (victim instanceof Mob target) {
             provokeMobAndPack(target, attacker);
         }
+        handleIndirectProvocations(victim, attacker);
     }
 
     @SubscribeEvent
