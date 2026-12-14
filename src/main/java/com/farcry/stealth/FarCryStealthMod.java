@@ -35,7 +35,7 @@ import net.minecraft.world.entity.animal.horse.TraderLlama;
 import net.minecraft.world.entity.monster.*;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
-import net.minecraft.world.entity.monster.piglin.PiglinBrute;
+import net.minecraft.world.entity.monster.piglin.PiglinAi;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -60,6 +60,7 @@ import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -81,6 +82,7 @@ import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.*;
 import java.util.function.Supplier;
 
@@ -485,9 +487,17 @@ public class FarCryStealthMod {
                     } else if (justShot && !isReallyProvokedByPlayer(mob, player)) {
                         clearFakeLastHurtBy(mob, player);
                         clearExternalGunshotAggro(mob, player);
-                    } else if (isReallyProvokedByPlayer(mob, player) && mob.getTarget() == null) {
-                        boolean stillAngry = (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
+                    } else if (isReallyProvokedByPlayer(mob, player)) {
+                        boolean stillAngry = (mob.getTarget() == player)
+                                || (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
                                 || (mob.getLastHurtByMob() == player);
+                        if (!stillAngry && mob instanceof AbstractPiglin piglin) {
+                            try {
+                                Optional<UUID> angry = piglin.getBrain().getMemory(MemoryModuleType.ANGRY_AT);
+                                stillAngry = angry.isPresent() && angry.get().equals(player.getUUID());
+                            } catch (Exception ignored) {
+                            }
+                        }
                         if (!stillAngry) {
                             REAL_DAMAGE_PROVOCATIONS.remove(pairKey(mob, player));
                         }
@@ -588,21 +598,20 @@ public class FarCryStealthMod {
         }
     }
 
-    private static Player resolveAttackerPlayer(LivingHurtEvent event) {
-        Entity sourceEntity = event.getSource().getEntity();
+    private static Player resolveAttackerPlayer(net.minecraft.world.damagesource.DamageSource source, Mob target) {
+        Entity sourceEntity = source.getEntity();
         if (sourceEntity instanceof Player p) return p;
 
-        Entity directEntity = event.getSource().getDirectEntity();
+        Entity directEntity = source.getDirectEntity();
         if (directEntity instanceof Player p) return p;
         if (directEntity instanceof Projectile proj && proj.getOwner() instanceof Player p) return p;
 
-        // Если кастомная пуля (например, TaCZ) не наследует Projectile или не передала getOwner в DamageSource
         if (directEntity != null) {
             ResourceLocation typeKey = ForgeRegistries.ENTITY_TYPES.getKey(directEntity.getType());
             if (typeKey != null && typeKey.toString().toLowerCase(Locale.ROOT).contains("bullet")) {
                 UUID bestPlayer = null;
                 long bestTime = 0L;
-                long now = event.getEntity().level().getGameTime();
+                long now = target.level().getGameTime();
                 for (Map.Entry<UUID, Long> entry : RECENT_LOUD_SOUND.entrySet()) {
                     if (now - entry.getValue() <= 60L && entry.getValue() > bestTime) {
                         bestTime = entry.getValue();
@@ -610,7 +619,7 @@ public class FarCryStealthMod {
                     }
                 }
                 if (bestPlayer != null) {
-                    return event.getEntity().level().getPlayerByUUID(bestPlayer);
+                    return target.level().getPlayerByUUID(bestPlayer);
                 }
             }
         }
@@ -619,55 +628,85 @@ public class FarCryStealthMod {
 
     private static boolean isSamePackSpecies(Mob target, Mob ally) {
         if (ally.getClass() == target.getClass()) return true;
-        // Пиглины и брутальные пиглины зовут друг друга на помощь в ваниле
         if (target instanceof AbstractPiglin && ally instanceof AbstractPiglin) return true;
         return false;
+    }
+
+    private static void triggerVanillaPiglinAnger(AbstractPiglin piglin, Player attacker) {
+        piglin.getBrain().eraseMemory(MemoryModuleType.ADMIRING_ITEM);
+        piglin.getBrain().eraseMemory(MemoryModuleType.ADMIRING_DISABLED);
+        piglin.getBrain().eraseMemory(MemoryModuleType.CELEBRATE_LOCATION);
+        piglin.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, attacker.getUUID(), 600L);
+        piglin.getBrain().setMemoryWithExpiry(MemoryModuleType.ATTACK_TARGET, attacker, 600L);
+        piglin.setTarget(attacker);
+        try {
+            for (Method m : PiglinAi.class.getDeclaredMethods()) {
+                Class<?>[] params = m.getParameterTypes();
+                if (params.length == 2 && AbstractPiglin.class.isAssignableFrom(params[0]) && LivingEntity.class.isAssignableFrom(params[1])) {
+                    m.setAccessible(true);
+                    m.invoke(null, piglin, attacker);
+                    break;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void provokeMobAndPack(Mob target, Player attacker) {
+        if (attacker == null || attacker.isCreative() || attacker.isSpectator()) return;
+        if (!isVanillaConditionalOrNeutral(target) || (target instanceof Piglin && target.isBaby())) return;
+
+        REAL_DAMAGE_PROVOCATIONS.add(pairKey(target, attacker));
+
+        double alertRadius = 16.0;
+        if (target instanceof ZombifiedPiglin || target instanceof Wolf || target instanceof Bee) {
+            alertRadius = 32.0;
+        } else if (target instanceof AbstractPiglin) {
+            alertRadius = 16.0;
+        } else if (target instanceof PolarBear) {
+            alertRadius = target.isBaby() ? 41.0 : 16.0;
+        } else if (target instanceof Llama) {
+            alertRadius = 0.0;
+        }
+
+        if (alertRadius > 0.0) {
+            for (Mob ally : target.level().getEntitiesOfClass(Mob.class, target.getBoundingBox().inflate(alertRadius))) {
+                if (!ally.isAlive() || (ally instanceof Piglin && ally.isBaby())) continue;
+                if (!isSamePackSpecies(target, ally)) continue;
+                if (ally != target && !hasDirectLineOfSight(ally, target) && !hasDirectLineOfSight(ally, attacker)) continue;
+
+                REAL_DAMAGE_PROVOCATIONS.add(pairKey(ally, attacker));
+
+                if (ally instanceof AbstractPiglin piglin) {
+                    triggerVanillaPiglinAnger(piglin, attacker);
+                } else if (ally instanceof NeutralMob neutral) {
+                    neutral.setPersistentAngerTarget(attacker.getUUID());
+                    neutral.startPersistentAngerTimer();
+                    ally.setTarget(attacker);
+                } else {
+                    ally.setTarget(attacker);
+                }
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void onAnyLivingAttack(LivingAttackEvent event) {
+        if (!(event.getEntity() instanceof Mob target)) return;
+        if (target.level().isClientSide()) return;
+        Player attacker = resolveAttackerPlayer(event.getSource(), target);
+        if (attacker != null) {
+            provokeMobAndPack(target, attacker);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onAnyLivingHurt(LivingHurtEvent event) {
         if (!(event.getEntity() instanceof Mob target)) return;
         if (target.level().isClientSide()) return;
-
-        Player attacker = resolveAttackerPlayer(event);
-        if (attacker == null) return;
-
-        if (isVanillaConditionalOrNeutral(target) && !(target instanceof Piglin && target.isBaby())) {
-            REAL_DAMAGE_PROVOCATIONS.add(pairKey(target, attacker));
-
-            // Определяем ванильный радиус оповещения сородичей
-            double alertRadius = 16.0;
-            if (target instanceof ZombifiedPiglin || target instanceof Wolf || target instanceof Bee) {
-                alertRadius = 32.0;
-            } else if (target instanceof AbstractPiglin) {
-                alertRadius = 16.0;
-            } else if (target instanceof PolarBear) {
-                alertRadius = target.isBaby() ? 41.0 : 16.0;
-            } else if (target instanceof Llama) {
-                alertRadius = 0.0; // Ламы в ваниле не зовут стаю, агрятся только поодиночке
-            }
-
-            if (alertRadius > 0.0) {
-                for (Mob ally : target.level().getEntitiesOfClass(Mob.class, target.getBoundingBox().inflate(alertRadius))) {
-                    if (!ally.isAlive() || (ally instanceof Piglin && ally.isBaby())) continue;
-                    if (!isSamePackSpecies(target, ally)) continue;
-
-                    // Проверяем прямую видимость между атакованным мобом и союзником (как в ванильной механике)
-                    if (!hasDirectLineOfSight(ally, target) && !hasDirectLineOfSight(ally, attacker)) continue;
-
-                    REAL_DAMAGE_PROVOCATIONS.add(pairKey(ally, attacker));
-
-                    // Гарантируем, что ванильная стайная реакция сработает даже если пуля TaCZ нанесла нестандартный урон
-                    if (ally instanceof NeutralMob neutral && !attacker.isCreative() && !attacker.isSpectator()) {
-                        neutral.setPersistentAngerTarget(attacker.getUUID());
-                        neutral.startPersistentAngerTimer();
-                        ally.setTarget(attacker);
-                    } else if (ally instanceof AbstractPiglin piglin && !attacker.isCreative() && !attacker.isSpectator()) {
-                        piglin.getBrain().setMemoryWithExpiry(MemoryModuleType.ANGRY_AT, attacker.getUUID(), 600L);
-                        piglin.setTarget(attacker);
-                    }
-                }
-            }
+        Player attacker = resolveAttackerPlayer(event.getSource(), target);
+        if (attacker != null) {
+            provokeMobAndPack(target, attacker);
         }
     }
 
