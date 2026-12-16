@@ -113,12 +113,14 @@ public class FarCryStealthMod {
     public static boolean CLIENT_IS_CRAWLING = false;
     public static boolean CLIENT_DEBUG_VISION = false;
     public static boolean CLIENT_SHOW_VISIBILITY_INDICATOR = true;
+    public static boolean CLIENT_SHOW_STEALTH_TEXT = true;
     public static boolean CLIENT_SHOW_MOB_ICONS = true;
     public static float CLIENT_INDICATOR_SCALE = 1.0F;
 
     public static final ForgeConfigSpec CLIENT_CONFIG_SPEC;
     public static final ForgeConfigSpec.BooleanValue CFG_DEBUG_VISION;
     public static final ForgeConfigSpec.BooleanValue CFG_SHOW_VISIBILITY_INDICATOR;
+    public static final ForgeConfigSpec.BooleanValue CFG_SHOW_STEALTH_TEXT;
     public static final ForgeConfigSpec.BooleanValue CFG_SHOW_MOB_ICONS;
     public static final ForgeConfigSpec.DoubleValue CFG_INDICATOR_SCALE;
 
@@ -130,7 +132,7 @@ public class FarCryStealthMod {
                 .define("debugVisionCone", false);
         CFG_SHOW_VISIBILITY_INDICATOR = builder
                 .comment("Show detection arc and stealth status indicator around crosshair")
-                .define("showVisibilityIndicator", true);
+                .define("showVisibilityIndicator", true); CFG_SHOW_STEALTH_TEXT = builder.define("showStealthStatusText", true);
         CFG_SHOW_MOB_ICONS = builder
                 .comment("Show ? and ! icons above mob heads")
                 .define("showMobIcons", true);
@@ -181,6 +183,7 @@ public class FarCryStealthMod {
     public static void syncConfigToFields() {
         CLIENT_DEBUG_VISION = CFG_DEBUG_VISION.get();
         CLIENT_SHOW_VISIBILITY_INDICATOR = CFG_SHOW_VISIBILITY_INDICATOR.get();
+        CLIENT_SHOW_STEALTH_TEXT = CFG_SHOW_STEALTH_TEXT.get();
         CLIENT_SHOW_MOB_ICONS = CFG_SHOW_MOB_ICONS.get();
         CLIENT_INDICATOR_SCALE = CFG_INDICATOR_SCALE.get().floatValue();
     }
@@ -188,11 +191,13 @@ public class FarCryStealthMod {
     public static void saveFieldsToConfig() {
         CFG_DEBUG_VISION.set(CLIENT_DEBUG_VISION);
         CFG_SHOW_VISIBILITY_INDICATOR.set(CLIENT_SHOW_VISIBILITY_INDICATOR);
+        CFG_SHOW_STEALTH_TEXT.set(CLIENT_SHOW_STEALTH_TEXT);
         CFG_SHOW_MOB_ICONS.set(CLIENT_SHOW_MOB_ICONS);
         CFG_INDICATOR_SCALE.set((double) Mth.clamp(CLIENT_INDICATOR_SCALE, 0.5F, 2.5F));
         CLIENT_CONFIG_SPEC.save();
     }
 
+    public static String tr(String ru, String en) { var l = Minecraft.getInstance().getLanguageManager().getSelected(); return (l != null && l.toLowerCase(Locale.ROOT).startsWith("ru")) ? ru : en; }
     private void setup(final FMLCommonSetupEvent event) {
         int id = 0;
         CHANNEL.registerMessage(id++, CrawlPacket.class, CrawlPacket::encode, CrawlPacket::decode, CrawlPacket::handle);
@@ -1033,32 +1038,33 @@ public class FarCryStealthMod {
         private static final float MAX_SCALE = 2.5F;
 
         public StealthConfigScreen(Screen parent) {
-            super(Component.literal("Настройки Far Cry Stealth"));
+            super(Component.literal(tr("Настройки Far Cry Stealth", "Far Cry Stealth Settings")));
             this.parent = parent;
         }
 
         private Component getToggleText(String label, boolean enabled) {
             return Component.literal(label + ": ")
                     .append(enabled
-                            ? Component.literal("ВКЛ").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD)
-                            : Component.literal("ВЫКЛ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+                            ? Component.literal(tr("ВКЛ", "ON")).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD)
+                            : Component.literal(tr("ВЫКЛ", "OFF")).withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
         }
 
         private Component getVisionButtonText() {
-            return getToggleText("Конус обзора мобов", CLIENT_DEBUG_VISION);
+            return getToggleText(tr("Конус обзора мобов", "Mob Vision Cones"), CLIENT_DEBUG_VISION);
         }
 
         private Component getIndicatorButtonText() {
-            return getToggleText("Индикатор видимости", CLIENT_SHOW_VISIBILITY_INDICATOR);
+            return getToggleText(tr("Индикатор видимости", "Visibility Indicator"), CLIENT_SHOW_VISIBILITY_INDICATOR);
         }
 
+        private Component getStealthTextButtonText() { return getToggleText(tr("Надпись [ СКРЫТ ]", "[ HIDDEN ] Text"), CLIENT_SHOW_STEALTH_TEXT); }
         private Component getMobIconsButtonText() {
-            return getToggleText("Значки (? / !) над мобами", CLIENT_SHOW_MOB_ICONS);
+            return getToggleText(tr("Значки (? / !) над мобами", "Mob (? / !) Icons"), CLIENT_SHOW_MOB_ICONS);
         }
 
         private static Component getScaleLabel(float scale) {
             int percent = Math.round(scale * 100.0F);
-            return Component.literal("Масштаб индикатора: " + percent + "% (" + String.format(Locale.ROOT, "%.2fx", scale) + ")");
+            return Component.literal(tr("Масштаб индикатора: ", "Indicator Scale: ") + percent + "% (" + String.format(Locale.ROOT, "%.2fx", scale) + ")");
         }
 
         private class IndicatorScaleSlider extends AbstractSliderButton {
@@ -1132,24 +1138,25 @@ public class FarCryStealthMod {
                 scaleSlider.setFromScale(CLIENT_INDICATOR_SCALE + 0.05F);
             }).bounds(centerX + btnWidth / 2 - arrowWidth, sliderY, arrowWidth, btnHeight).build());
 
+            this.addRenderableWidget(Button.builder(getStealthTextButtonText(), btn -> { CLIENT_SHOW_STEALTH_TEXT = !CLIENT_SHOW_STEALTH_TEXT; btn.setMessage(getStealthTextButtonText()); saveFieldsToConfig(); }).bounds(centerX - btnWidth / 2, startY + stepY * 3, btnWidth, btnHeight).build());
             this.addRenderableWidget(Button.builder(getMobIconsButtonText(), btn -> {
                 CLIENT_SHOW_MOB_ICONS = !CLIENT_SHOW_MOB_ICONS;
                 btn.setMessage(getMobIconsButtonText());
                 saveFieldsToConfig();
-            }).bounds(centerX - btnWidth / 2, startY + stepY * 2, btnWidth, btnHeight).build());
+            }).bounds(centerX - btnWidth / 2, startY + stepY * 3, btnWidth, btnHeight).build());
 
             this.addRenderableWidget(Button.builder(getVisionButtonText(), btn -> {
                 CLIENT_DEBUG_VISION = !CLIENT_DEBUG_VISION;
                 btn.setMessage(getVisionButtonText());
                 saveFieldsToConfig();
-            }).bounds(centerX - btnWidth / 2, startY + stepY * 3, btnWidth, btnHeight).build());
+            }).bounds(centerX - btnWidth / 2, startY + stepY * 4, btnWidth, btnHeight).build());
 
             this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, btn -> {
                 saveFieldsToConfig();
                 if (this.minecraft != null) {
                     this.minecraft.setScreen(this.parent);
                 }
-            }).bounds(centerX - 100, startY + stepY * 4 + 10, 200, btnHeight).build());
+            }).bounds(centerX - 100, startY + stepY * 5 + 10, 200, btnHeight).build());
         }
 
         @Override
@@ -1294,7 +1301,7 @@ public class FarCryStealthMod {
         @SubscribeEvent
         public static void onRenderGui(RegisterGuiOverlaysEvent event) {
             event.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(), "farcry_arc_hud", (gui, guiGraphics, partialTick, screenWidth, screenHeight) -> {
-                if (!CLIENT_SHOW_VISIBILITY_INDICATOR) return;
+                if (!CLIENT_SHOW_VISIBILITY_INDICATOR && !CLIENT_SHOW_STEALTH_TEXT) return;
                 Minecraft mc = Minecraft.getInstance();
                 if (mc.player == null || mc.options.hideGui) return;
 
@@ -1303,8 +1310,8 @@ public class FarCryStealthMod {
                 float scale = Mth.clamp(CLIENT_INDICATOR_SCALE, 0.5F, 2.5F);
 
                 boolean isSpotted = CLIENT_MOB_STATE.containsValue(2);
-                if (!isSpotted && (mc.player.isCrouching() || CLIENT_IS_CRAWLING)) {
-                    String text = isPlayerInTallGrass(mc.player) ? "[ СКРЫТ В ТРАВЕ ]" : "[ СКРЫТ ]";
+                if (CLIENT_SHOW_STEALTH_TEXT && !isSpotted && (mc.player.isCrouching() || CLIENT_IS_CRAWLING)) {
+                    String text = isPlayerInTallGrass(mc.player) ? tr("[ СКРЫТ В ТРАВЕ ]", "[ HIDDEN IN GRASS ]") : tr("[ СКРЫТ ]", "[ HIDDEN ]");
                     PoseStack textPose = guiGraphics.pose();
                     textPose.pushPose();
                     textPose.translate(cx, cy + 28.0F * scale, 0.0F);
@@ -1313,7 +1320,7 @@ public class FarCryStealthMod {
                     textPose.popPose();
                 }
 
-                if (CLIENT_ARCS.isEmpty()) return;
+                if (!CLIENT_SHOW_VISIBILITY_INDICATOR || CLIENT_ARCS.isEmpty()) return;
 
                 RenderSystem.enableBlend();
                 RenderSystem.defaultBlendFunc();
