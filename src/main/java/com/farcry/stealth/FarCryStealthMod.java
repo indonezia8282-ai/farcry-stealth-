@@ -8,6 +8,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
@@ -37,7 +38,6 @@ import net.minecraft.world.entity.monster.*;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.piglin.PiglinAi;
-import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.WanderingTrader;
@@ -61,6 +61,7 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.RenderLivingEvent;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
@@ -74,6 +75,7 @@ import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLEnvironment;
@@ -110,6 +112,34 @@ public class FarCryStealthMod {
     public static final List<DetectionArcData> CLIENT_ARCS = new ArrayList<>();
     public static boolean CLIENT_IS_CRAWLING = false;
     public static boolean CLIENT_DEBUG_VISION = false;
+    public static boolean CLIENT_SHOW_VISIBILITY_INDICATOR = true;
+    public static boolean CLIENT_SHOW_MOB_ICONS = true;
+    public static float CLIENT_INDICATOR_SCALE = 1.0F;
+
+    public static final ForgeConfigSpec CLIENT_CONFIG_SPEC;
+    public static final ForgeConfigSpec.BooleanValue CFG_DEBUG_VISION;
+    public static final ForgeConfigSpec.BooleanValue CFG_SHOW_VISIBILITY_INDICATOR;
+    public static final ForgeConfigSpec.BooleanValue CFG_SHOW_MOB_ICONS;
+    public static final ForgeConfigSpec.DoubleValue CFG_INDICATOR_SCALE;
+
+    static {
+        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        builder.push("visuals");
+        CFG_DEBUG_VISION = builder
+                .comment("Show mob vision cones in world")
+                .define("debugVisionCone", false);
+        CFG_SHOW_VISIBILITY_INDICATOR = builder
+                .comment("Show detection arc and stealth status indicator around crosshair")
+                .define("showVisibilityIndicator", true);
+        CFG_SHOW_MOB_ICONS = builder
+                .comment("Show ? and ! icons above mob heads")
+                .define("showMobIcons", true);
+        CFG_INDICATOR_SCALE = builder
+                .comment("Scale of the visibility indicator around crosshair (0.5 to 2.5)")
+                .defineInRange("indicatorScale", 1.0D, 0.5D, 2.5D);
+        builder.pop();
+        CLIENT_CONFIG_SPEC = builder.build();
+    }
 
     private static Field LAST_HURT_BY_MOB_FIELD = null;
     private static Field LAST_HURT_BY_PLAYER_FIELD = null;
@@ -120,9 +150,13 @@ public class FarCryStealthMod {
         modEventBus.addListener(this::setup);
         MinecraftForge.EVENT_BUS.register(this);
 
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, CLIENT_CONFIG_SPEC);
+
         if (FMLEnvironment.dist == Dist.CLIENT) {
             modEventBus.addListener(ClientEvents::registerKeys);
             modEventBus.addListener(ClientEvents::onRenderGui);
+            modEventBus.addListener(this::onConfigLoad);
+            modEventBus.addListener(this::onConfigReload);
             MinecraftForge.EVENT_BUS.register(ClientEvents.class);
 
             ModLoadingContext.get().registerExtensionPoint(
@@ -130,6 +164,33 @@ public class FarCryStealthMod {
                     () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new StealthConfigScreen(parent))
             );
         }
+    }
+
+    private void onConfigLoad(final net.minecraftforge.fml.event.config.ModConfigEvent.Loading event) {
+        if (event.getConfig().getSpec() == CLIENT_CONFIG_SPEC) {
+            syncConfigToFields();
+        }
+    }
+
+    private void onConfigReload(final net.minecraftforge.fml.event.config.ModConfigEvent.Reloading event) {
+        if (event.getConfig().getSpec() == CLIENT_CONFIG_SPEC) {
+            syncConfigToFields();
+        }
+    }
+
+    public static void syncConfigToFields() {
+        CLIENT_DEBUG_VISION = CFG_DEBUG_VISION.get();
+        CLIENT_SHOW_VISIBILITY_INDICATOR = CFG_SHOW_VISIBILITY_INDICATOR.get();
+        CLIENT_SHOW_MOB_ICONS = CFG_SHOW_MOB_ICONS.get();
+        CLIENT_INDICATOR_SCALE = CFG_INDICATOR_SCALE.get().floatValue();
+    }
+
+    public static void saveFieldsToConfig() {
+        CFG_DEBUG_VISION.set(CLIENT_DEBUG_VISION);
+        CFG_SHOW_VISIBILITY_INDICATOR.set(CLIENT_SHOW_VISIBILITY_INDICATOR);
+        CFG_SHOW_MOB_ICONS.set(CLIENT_SHOW_MOB_ICONS);
+        CFG_INDICATOR_SCALE.set((double) Mth.clamp(CLIENT_INDICATOR_SCALE, 0.5F, 2.5F));
+        CLIENT_CONFIG_SPEC.save();
     }
 
     private void setup(final FMLCommonSetupEvent event) {
@@ -194,14 +255,12 @@ public class FarCryStealthMod {
 
     private static boolean isBabyBlockedFromAttacking(Mob mob) {
         if (!mob.isBaby()) return false;
-        // Детёныши пиглинов, волков, белых медведей, лам, панд и наутилусов не атакуют в ваниле
         if (mob instanceof Piglin) return true;
         if (mob instanceof Wolf) return true;
         if (mob instanceof PolarBear) return true;
         if (mob instanceof Llama || mob instanceof TraderLlama) return true;
         if (mob instanceof Panda) return true;
         if (isNautilusEntity(mob)) return true;
-        // Детёныши зомби-пиглинов, пчёл, дельфинов, лис и коз атакуют в Java Edition
         return false;
     }
 
@@ -222,19 +281,16 @@ public class FarCryStealthMod {
         if (mob instanceof Warden) return true;
         if (mob instanceof NeutralMob) return true;
 
-        // Наутилус и зомби-наутилус (зомби-наутилус враждебен только с утопленником-наездником)
         if (isNautilusEntity(mob)) {
             if (mob.isVehicle()) return false;
             return true;
         }
 
-        // Паук и пещерный паук: при освещении 12+ нейтральны, при <= 11 используют стелс-систему
         if (mob instanceof Spider) {
             int light = mob.level().getMaxLocalRawBrightness(mob.blockPosition());
             return light >= 12;
         }
 
-        // Утопленник: днём на суше или мелководье (1 блок) нейтрален; ночью или в глубокой воде (2+) — стелс-система
         if (mob instanceof Drowned) {
             boolean isDeepWater = mob.isInWater() && mob.level().getBlockState(mob.blockPosition().above()).getFluidState().isSource();
             boolean isNight = !mob.level().isDay();
@@ -719,30 +775,23 @@ public class FarCryStealthMod {
         if (attacker == null || attacker.isCreative() || attacker.isSpectator()) return;
         if (!isVanillaConditionalOrNeutral(target)) return;
 
-        // Определяем ванильный радиус и правила группового оповещения по точному списку
         double alertRadius = 0.0;
         int maxHelpers = Integer.MAX_VALUE;
         boolean checkLineOfSight = true;
 
         if (target instanceof AbstractPiglin) {
-            // Пиглины (включая удар по детёнышу или брутальному пиглину): зовут взрослых пиглинов в радиусе 16 блоков
             alertRadius = 16.0;
         } else if (target instanceof ZombifiedPiglin) {
-            // Зомбифицированные пиглины: радиус 32 блока (по высоте 10 блоков в ваниле)
             alertRadius = 32.0;
         } else if (target instanceof Bee) {
-            // Пчёлы: весь рой в радиусе 22 блоков
             alertRadius = 22.0;
         } else if (target instanceof Wolf wolf) {
-            // Неприрученные волки: стая в радиусе 16 блоков (щенки не атакуют)
             if (!wolf.isTame()) {
                 alertRadius = 16.0;
             }
         } else if (target instanceof Dolphin) {
-            // Дельфины: вся группа рядом (включая детёнышей в Java Edition)
             alertRadius = 24.0;
         } else if (target instanceof PolarBear) {
-            // Белые медведи: удар по медвежонку -> все взрослые в 41 блоке; удар по взрослому -> 1-2 ближайших в 16 блоках
             if (target.isBaby()) {
                 alertRadius = 41.0;
             } else {
@@ -760,11 +809,9 @@ public class FarCryStealthMod {
                 || target instanceof Spider
                 || target instanceof Drowned
                 || isNautilusEntity(target)) {
-            // Одиночная провокация при прямом попадании по самому мобу
             alertRadius = 0.0;
         }
 
-        // Провоцируем саму цель (если это не детёныш, которому запрещено атаковать)
         provokeSpecificMob(target, attacker);
 
         if (alertRadius > 0.0) {
@@ -793,7 +840,6 @@ public class FarCryStealthMod {
     private static void handleIndirectProvocations(LivingEntity victim, Player attacker) {
         if (attacker == null || attacker.isCreative() || attacker.isSpectator()) return;
 
-        // 1. Удар по деревенскому жителю -> агрятся деревенские железные големы вокруг
         if (victim instanceof Villager) {
             for (IronGolem golem : victim.level().getEntitiesOfClass(IronGolem.class, victim.getBoundingBox().inflate(24.0))) {
                 if (golem.isAlive() && !golem.isPlayerCreated()) {
@@ -802,7 +848,6 @@ public class FarCryStealthMod {
             }
         }
 
-        // 2. Удар по странствующему торговцу -> агрятся его ламы торговца
         if (victim instanceof WanderingTrader) {
             for (TraderLlama llama : victim.level().getEntitiesOfClass(TraderLlama.class, victim.getBoundingBox().inflate(16.0))) {
                 if (llama.isAlive() && !llama.isBaby()) {
@@ -811,12 +856,11 @@ public class FarCryStealthMod {
             }
         }
 
-        // 3. Доверяющие лисы заступаются за игрока, которому доверяют (если обидчик — другой игрок или моб)
         if (victim instanceof Player trustedPlayer) {
             Entity offender = attacker;
             for (Fox fox : trustedPlayer.level().getEntitiesOfClass(Fox.class, trustedPlayer.getBoundingBox().inflate(16.0))) {
                 if (fox.isAlive() && offender != trustedPlayer) {
-                    fox.setTarget(trustedPlayer); // Ванильный ИИ лис проверяет доверие через UUID в памяти/NBT
+                    fox.setTarget(trustedPlayer);
                 }
             }
         }
@@ -985,39 +1029,139 @@ public class FarCryStealthMod {
 
     public static class StealthConfigScreen extends Screen {
         private final Screen parent;
+        private static final float MIN_SCALE = 0.5F;
+        private static final float MAX_SCALE = 2.5F;
 
         public StealthConfigScreen(Screen parent) {
             super(Component.literal("Настройки Far Cry Stealth"));
             this.parent = parent;
         }
 
-        private Component getVisionButtonText() {
-            return Component.literal("Видимость конуса обзора мобов: ")
-                    .append(CLIENT_DEBUG_VISION
+        private Component getToggleText(String label, boolean enabled) {
+            return Component.literal(label + ": ")
+                    .append(enabled
                             ? Component.literal("ВКЛ").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD)
                             : Component.literal("ВЫКЛ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
         }
 
+        private Component getVisionButtonText() {
+            return getToggleText("Конус обзора мобов", CLIENT_DEBUG_VISION);
+        }
+
+        private Component getIndicatorButtonText() {
+            return getToggleText("Индикатор видимости", CLIENT_SHOW_VISIBILITY_INDICATOR);
+        }
+
+        private Component getMobIconsButtonText() {
+            return getToggleText("Значки (? / !) над мобами", CLIENT_SHOW_MOB_ICONS);
+        }
+
+        private static Component getScaleLabel(float scale) {
+            int percent = Math.round(scale * 100.0F);
+            return Component.literal("Масштаб индикатора: " + percent + "% (" + String.format(Locale.ROOT, "%.2fx", scale) + ")");
+        }
+
+        private class IndicatorScaleSlider extends AbstractSliderButton {
+            public IndicatorScaleSlider(int x, int y, int width, int height, float currentScale) {
+                super(x, y, width, height, getScaleLabel(currentScale),
+                        Mth.clamp((currentScale - MIN_SCALE) / (MAX_SCALE - MIN_SCALE), 0.0F, 1.0F));
+                this.updateMessage();
+            }
+
+            @Override
+            protected void updateMessage() {
+                float scale = getScaleFromValue();
+                this.setMessage(getScaleLabel(scale));
+            }
+
+            @Override
+            protected void applyValue() {
+                CLIENT_INDICATOR_SCALE = getScaleFromValue();
+                saveFieldsToConfig();
+            }
+
+            public void setFromScale(float scale) {
+                float clamped = Mth.clamp(scale, MIN_SCALE, MAX_SCALE);
+                this.value = (clamped - MIN_SCALE) / (MAX_SCALE - MIN_SCALE);
+                CLIENT_INDICATOR_SCALE = getScaleFromValue();
+                this.updateMessage();
+                saveFieldsToConfig();
+            }
+
+            private float getScaleFromValue() {
+                float raw = MIN_SCALE + (float) this.value * (MAX_SCALE - MIN_SCALE);
+                return Math.round(raw * 20.0F) / 20.0F;
+            }
+        }
+
         @Override
         protected void init() {
+            syncConfigToFields();
             int centerX = this.width / 2;
-            int centerY = this.height / 2;
+            int startY = this.height / 2 - 70;
+            int btnWidth = 260;
+            int btnHeight = 20;
+            int stepY = 26;
+
+            this.addRenderableWidget(Button.builder(getIndicatorButtonText(), btn -> {
+                CLIENT_SHOW_VISIBILITY_INDICATOR = !CLIENT_SHOW_VISIBILITY_INDICATOR;
+                btn.setMessage(getIndicatorButtonText());
+                saveFieldsToConfig();
+            }).bounds(centerX - btnWidth / 2, startY, btnWidth, btnHeight).build());
+
+            int sliderY = startY + stepY;
+            int arrowWidth = 22;
+            int gap = 4;
+            int sliderWidth = btnWidth - (arrowWidth * 2) - (gap * 2);
+
+            IndicatorScaleSlider scaleSlider = new IndicatorScaleSlider(
+                    centerX - btnWidth / 2 + arrowWidth + gap,
+                    sliderY,
+                    sliderWidth,
+                    btnHeight,
+                    CLIENT_INDICATOR_SCALE
+            );
+
+            this.addRenderableWidget(Button.builder(Component.literal("◀"), btn -> {
+                scaleSlider.setFromScale(CLIENT_INDICATOR_SCALE - 0.05F);
+            }).bounds(centerX - btnWidth / 2, sliderY, arrowWidth, btnHeight).build());
+
+            this.addRenderableWidget(scaleSlider);
+
+            this.addRenderableWidget(Button.builder(Component.literal("▶"), btn -> {
+                scaleSlider.setFromScale(CLIENT_INDICATOR_SCALE + 0.05F);
+            }).bounds(centerX + btnWidth / 2 - arrowWidth, sliderY, arrowWidth, btnHeight).build());
+
+            this.addRenderableWidget(Button.builder(getMobIconsButtonText(), btn -> {
+                CLIENT_SHOW_MOB_ICONS = !CLIENT_SHOW_MOB_ICONS;
+                btn.setMessage(getMobIconsButtonText());
+                saveFieldsToConfig();
+            }).bounds(centerX - btnWidth / 2, startY + stepY * 2, btnWidth, btnHeight).build());
+
             this.addRenderableWidget(Button.builder(getVisionButtonText(), btn -> {
                 CLIENT_DEBUG_VISION = !CLIENT_DEBUG_VISION;
                 btn.setMessage(getVisionButtonText());
-            }).bounds(centerX - 130, centerY - 15, 260, 20).build());
+                saveFieldsToConfig();
+            }).bounds(centerX - btnWidth / 2, startY + stepY * 3, btnWidth, btnHeight).build());
 
             this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, btn -> {
+                saveFieldsToConfig();
                 if (this.minecraft != null) {
                     this.minecraft.setScreen(this.parent);
                 }
-            }).bounds(centerX - 100, centerY + 25, 200, 20).build());
+            }).bounds(centerX - 100, startY + stepY * 4 + 10, 200, btnHeight).build());
+        }
+
+        @Override
+        public void onClose() {
+            saveFieldsToConfig();
+            super.onClose();
         }
 
         @Override
         public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
             this.renderBackground(guiGraphics);
-            guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 45, 0xFFFFFF);
+            guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 95, 0xFFFFFF);
             super.render(guiGraphics, mouseX, mouseY, partialTick);
         }
     }
@@ -1067,6 +1211,7 @@ public class FarCryStealthMod {
 
         @SubscribeEvent
         public static void onRenderLivingPost(RenderLivingEvent.Post event) {
+            if (!CLIENT_SHOW_MOB_ICONS) return;
             if (!(event.getEntity() instanceof Mob mob) || !mob.isAlive()) return;
             Integer state = CLIENT_MOB_STATE.get(mob.getId());
             if (state == null || state == 0) return;
@@ -1149,16 +1294,23 @@ public class FarCryStealthMod {
         @SubscribeEvent
         public static void onRenderGui(RegisterGuiOverlaysEvent event) {
             event.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(), "farcry_arc_hud", (gui, guiGraphics, partialTick, screenWidth, screenHeight) -> {
+                if (!CLIENT_SHOW_VISIBILITY_INDICATOR) return;
                 Minecraft mc = Minecraft.getInstance();
                 if (mc.player == null || mc.options.hideGui) return;
 
                 int cx = screenWidth / 2;
                 int cy = screenHeight / 2;
+                float scale = Mth.clamp(CLIENT_INDICATOR_SCALE, 0.5F, 2.5F);
 
                 boolean isSpotted = CLIENT_MOB_STATE.containsValue(2);
                 if (!isSpotted && (mc.player.isCrouching() || CLIENT_IS_CRAWLING)) {
                     String text = isPlayerInTallGrass(mc.player) ? "[ СКРЫТ В ТРАВЕ ]" : "[ СКРЫТ ]";
-                    guiGraphics.drawCenteredString(mc.font, Component.literal(text).withStyle(ChatFormatting.GREEN), cx, cy + 28, 0x55FF55);
+                    PoseStack textPose = guiGraphics.pose();
+                    textPose.pushPose();
+                    textPose.translate(cx, cy + 28.0F * scale, 0.0F);
+                    textPose.scale(scale, scale, 1.0F);
+                    guiGraphics.drawCenteredString(mc.font, Component.literal(text).withStyle(ChatFormatting.GREEN), 0, 0, 0x55FF55);
+                    textPose.popPose();
                 }
 
                 if (CLIENT_ARCS.isEmpty()) return;
@@ -1183,6 +1335,7 @@ public class FarCryStealthMod {
                     poseStack.pushPose();
                     poseStack.translate(cx, cy, 0);
                     poseStack.mulPose(com.mojang.math.Axis.ZP.rotationDegrees((float) relAngle));
+                    poseStack.scale(scale, scale, 1.0F);
 
                     Matrix4f mat = poseStack.last().pose();
                     float radius = 36.0F;
