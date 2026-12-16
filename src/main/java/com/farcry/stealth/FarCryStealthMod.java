@@ -1138,7 +1138,7 @@ public class FarCryStealthMod {
                 scaleSlider.setFromScale(CLIENT_INDICATOR_SCALE + 0.05F);
             }).bounds(centerX + btnWidth / 2 - arrowWidth, sliderY, arrowWidth, btnHeight).build());
 
-            this.addRenderableWidget(Button.builder(getStealthTextButtonText(), btn -> { CLIENT_SHOW_STEALTH_TEXT = !CLIENT_SHOW_STEALTH_TEXT; btn.setMessage(getStealthTextButtonText()); saveFieldsToConfig(); }).bounds(centerX - btnWidth / 2, startY + stepY * 3, btnWidth, btnHeight).build());
+            this.addRenderableWidget(Button.builder(getStealthTextButtonText(), btn -> { CLIENT_SHOW_STEALTH_TEXT = !CLIENT_SHOW_STEALTH_TEXT; btn.setMessage(getStealthTextButtonText()); saveFieldsToConfig(); }).bounds(centerX - btnWidth / 2, startY + stepY * 2, btnWidth, btnHeight).build());
             this.addRenderableWidget(Button.builder(getMobIconsButtonText(), btn -> {
                 CLIENT_SHOW_MOB_ICONS = !CLIENT_SHOW_MOB_ICONS;
                 btn.setMessage(getMobIconsButtonText());
