@@ -132,7 +132,8 @@ public class FarCryStealthMod {
                 .define("debugVisionCone", false);
         CFG_SHOW_VISIBILITY_INDICATOR = builder
                 .comment("Show detection arc and stealth status indicator around crosshair")
-                .define("showVisibilityIndicator", true); CFG_SHOW_STEALTH_TEXT = builder.define("showStealthStatusText", true);
+                .define("showVisibilityIndicator", true);
+        CFG_SHOW_STEALTH_TEXT = builder.define("showStealthStatusText", true);
         CFG_SHOW_MOB_ICONS = builder
                 .comment("Show ? and ! icons above mob heads")
                 .define("showMobIcons", true);
@@ -197,162 +198,147 @@ public class FarCryStealthMod {
         CLIENT_CONFIG_SPEC.save();
     }
 
-    public static String tr(String ru, String en) { var l = Minecraft.getInstance().getLanguageManager().getSelected(); return (l != null && l.toLowerCase(Locale.ROOT).startsWith("ru")) ? ru : en; }
+    public static String tr(String ru, String en) {
+        var l = Minecraft.getInstance().getLanguageManager().getSelected();
+        return (l != null && l.toLowerCase(Locale.ROOT).startsWith("ru")) ? ru : en;
+    }
+
     private void setup(final FMLCommonSetupEvent event) {
         int id = 0;
         CHANNEL.registerMessage(id++, CrawlPacket.class, CrawlPacket::encode, CrawlPacket::decode, CrawlPacket::handle);
-        CHANNEL.registerMessage(id++, SyncDetectionPacket.class, SyncDetectionPacket::encode, SyncDetectionPacket::decode, SyncDetectionPacket::handle);
-        CHANNEL.registerMessage(id++, GunshotPacket.class, GunshotPacket::encode, GunshotPacket::decode, GunshotPacket::handle);
-    }
-
-    private static void initReflection() {
-        if (REFLECTION_INITIALIZED) return;
-        REFLECTION_INITIALIZED = true;
-        for (Field f : LivingEntity.class.getDeclaredFields()) {
-            if (f.getType() == LivingEntity.class) {
-                f.setAccessible(true);
-                if (LAST_HURT_BY_MOB_FIELD == null) {
-                    LAST_HURT_BY_MOB_FIELD = f;
-                }
-            } else if (f.getType() == Player.class) {
-                f.setAccessible(true);
-                if (LAST_HURT_BY_PLAYER_FIELD == null) {
-                    LAST_HURT_BY_PLAYER_FIELD = f;
-                }
-            }
-        }
-    }
-
-    private static void clearFakeLastHurtBy(Mob mob, Player player) {
-        if (isReallyProvokedByPlayer(mob, player)) return;
-        initReflection();
-        try {
-            if (mob.getLastHurtByMob() == player) {
-                if (LAST_HURT_BY_MOB_FIELD != null) {
-                    LAST_HURT_BY_MOB_FIELD.set(mob, null);
-                }
-                if (LAST_HURT_BY_PLAYER_FIELD != null) {
-                    LAST_HURT_BY_PLAYER_FIELD.set(mob, null);
-                }
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    private static String pairKey(Mob mob, Player player) {
-        return mob.getUUID() + ":" + player.getUUID();
-    }
-
-    private static boolean isReallyProvokedByPlayer(Mob mob, Player player) {
-        return REAL_DAMAGE_PROVOCATIONS.contains(pairKey(mob, player));
-    }
-
-    private static MobStealthData getMobData(Mob mob, Player player) {
-        return SERVER_MOB_DATA.computeIfAbsent(pairKey(mob, player), k -> new MobStealthData());
-    }
-
-    private static boolean isNautilusEntity(Mob mob) {
-        ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(mob.getType());
-        if (key == null) return false;
-        String path = key.getPath().toLowerCase(Locale.ROOT);
-        return path.contains("nautilus");
-    }
-
-    private static boolean isBabyBlockedFromAttacking(Mob mob) {
-        if (!mob.isBaby()) return false;
-        if (mob instanceof Piglin) return true;
-        if (mob instanceof Wolf) return true;
-        if (mob instanceof PolarBear) return true;
-        if (mob instanceof Llama || mob instanceof TraderLlama) return true;
-        if (mob instanceof Panda) return true;
-        if (isNautilusEntity(mob)) return true;
-        return false;
-    }
-
-    public static boolean isVanillaConditionalOrNeutral(Mob mob) {
-        if (mob instanceof Piglin) return true;
-        if (mob instanceof ZombifiedPiglin) return true;
-        if (mob instanceof Bee) return true;
-        if (mob instanceof Wolf) return true;
-        if (mob instanceof Dolphin) return true;
-        if (mob instanceof PolarBear) return true;
-        if (mob instanceof EnderMan) return true;
-        if (mob instanceof IronGolem) return true;
-        if (mob instanceof Llama || mob instanceof TraderLlama) return true;
-        if (mob instanceof Panda) return true;
-        if (mob instanceof Fox) return true;
-        if (mob instanceof Pufferfish) return true;
-        if (mob instanceof Goat) return true;
-        if (mob instanceof Warden) return true;
-        if (mob instanceof NeutralMob) return true;
-
-        if (isNautilusEntity(mob)) {
-            if (mob.isVehicle()) return false;
-            return true;
-        }
-
-        if (mob instanceof Spider) {
-            int light = mob.level().getMaxLocalRawBrightness(mob.blockPosition());
-            return light >= 12;
-        }
-
-        if (mob instanceof Drowned) {
-            boolean isDeepWater = mob.isInWater() && mob.level().getBlockState(mob.blockPosition().above()).getFluidState().isSource();
-            boolean isNight = !mob.level().isDay();
-            return !isNight && !isDeepWater;
-        }
-
-        return false;
-    }
-
-    public static boolean isStealthEnemy(Mob mob) {
-        if (!(mob instanceof Enemy)) return false;
-        if (isVanillaConditionalOrNeutral(mob)) return false;
-        return true;
-    }
-
-    private static boolean isHoldingUnsilencedTaczGun(Player player) {
-        var stack = player.getMainHandItem();
-        if (stack.isEmpty()) return false;
-        ResourceLocation key = ForgeRegistries.ITEMS.getKey(stack.getItem());
-        if (key == null || !key.toString().toLowerCase(Locale.ROOT).contains("tacz")) return false;
-        if (!stack.hasTag()) return true;
-        String nbt = stack.getTag().toString().toLowerCase(Locale.ROOT);
-        return !nbt.contains("silencer") && !nbt.contains("suppressor") && !nbt.contains("muffler");
-    }
-
-    public static void handleServerGunshot(ServerPlayer shooter) {
-        if (shooter == null || !isHoldingUnsilencedTaczGun(shooter)) return;
-        ServerLevel level = shooter.serverLevel();
-        Vec3 pos = shooter.position();
-        RECENT_LOUD_SOUND.put(shooter.getUUID(), level.getGameTime());
-
-        AABB neutralBox = shooter.getBoundingBox().inflate(64.0);
-        for (Mob mob : level.getEntitiesOfClass(Mob.class, neutralBox)) {
-            if (isVanillaConditionalOrNeutral(mob) && !isReallyProvokedByPlayer(mob, shooter)) {
-                clearFakeLastHurtBy(mob, shooter);
-                clearExternalGunshotAggro(mob, shooter);
-            }
-        }
-
-        double radius = 48.0;
-        AABB box = new AABB(pos.x - radius, pos.y - 24, pos.z - radius, pos.x + radius, pos.y + 24, pos.z + radius);
-        for (Mob mob : level.getEntitiesOfClass(Mob.class, box)) {
-            if (!mob.isAlive() || !isStealthEnemy(mob)) continue;
-
-            MobStealthData data = getMobData(mob, shooter);
-            data.lastKnownPos = pos;
-            data.investigateTicks = 120;
-            if (data.state < 2) {
-                data.state = 1;
-                data.suspicion = Math.max(data.suspicion, 85);
-                mob.getLookControl().setLookAt(pos.x, pos.y + 1.0, pos.z, 30.0F, 30.0F);
-                mob.getNavigation().moveTo(pos.x, pos.y, pos.z, 1.25);
-            }
-        }
-    }
-
-    @SubscribeEvent
+CHANNEL.registerMessage(id++, SyncDetectionPacket.class, SyncDetectionPacket::encode, SyncDetectionPacket::decode, SyncDetectionPacket::handle);
+CHANNEL.registerMessage(id++, GunshotPacket.class, GunshotPacket::encode, GunshotPacket::decode, GunshotPacket::handle);
+}
+private static void initReflection() {
+if (REFLECTION_INITIALIZED) return;
+REFLECTION_INITIALIZED = true;
+for (Field f : LivingEntity.class.getDeclaredFields()) {
+if (f.getType() == LivingEntity.class) {
+f.setAccessible(true);
+if (LAST_HURT_BY_MOB_FIELD == null) {
+LAST_HURT_BY_MOB_FIELD = f;
+}
+} else if (f.getType() == Player.class) {
+f.setAccessible(true);
+if (LAST_HURT_BY_PLAYER_FIELD == null) {
+LAST_HURT_BY_PLAYER_FIELD = f;
+}
+}
+}
+}
+private static void clearFakeLastHurtBy(Mob mob, Player player) {
+if (isReallyProvokedByPlayer(mob, player)) return;
+initReflection();
+try {
+if (mob.getLastHurtByMob() == player) {
+if (LAST_HURT_BY_MOB_FIELD != null) {
+LAST_HURT_BY_MOB_FIELD.set(mob, null);
+}
+if (LAST_HURT_BY_PLAYER_FIELD != null) {
+LAST_HURT_BY_PLAYER_FIELD.set(mob, null);
+}
+}
+} catch (Exception ignored) {
+}
+}
+private static String pairKey(Mob mob, Player player) {
+return mob.getUUID() + ":" + player.getUUID();
+}
+private static boolean isReallyProvokedByPlayer(Mob mob, Player player) {
+return REAL_DAMAGE_PROVOCATIONS.contains(pairKey(mob, player));
+}
+private static MobStealthData getMobData(Mob mob, Player player) {
+return SERVER_MOB_DATA.computeIfAbsent(pairKey(mob, player), k -> new MobStealthData());
+}
+private static boolean isNautilusEntity(Mob mob) {
+ResourceLocation key = ForgeRegistries.ENTITY_TYPES.getKey(mob.getType());
+if (key == null) return false;
+String path = key.getPath().toLowerCase(Locale.ROOT);
+return path.contains("nautilus");
+}
+private static boolean isBabyBlockedFromAttacking(Mob mob) {
+if (!mob.isBaby()) return false;
+if (mob instanceof Piglin) return true;
+if (mob instanceof Wolf) return true;
+if (mob instanceof PolarBear) return true;
+if (mob instanceof Llama || mob instanceof TraderLlama) return true;
+if (mob instanceof Panda) return true;
+if (isNautilusEntity(mob)) return true;
+return false;
+}
+public static boolean isVanillaConditionalOrNeutral(Mob mob) {
+if (mob instanceof Piglin) return true;
+if (mob instanceof ZombifiedPiglin) return true;
+if (mob instanceof Bee) return true;
+if (mob instanceof Wolf) return true;
+if (mob instanceof Dolphin) return true;
+if (mob instanceof PolarBear) return true;
+if (mob instanceof EnderMan) return true;
+if (mob instanceof IronGolem) return true;
+if (mob instanceof Llama || mob instanceof TraderLlama) return true;
+if (mob instanceof Panda) return true;
+if (mob instanceof Fox) return true;
+if (mob instanceof Pufferfish) return true;
+if (mob instanceof Goat) return true;
+if (mob instanceof Warden) return true;
+if (mob instanceof NeutralMob) return true;
+if (isNautilusEntity(mob)) {
+if (mob.isVehicle()) return false;
+return true;
+}
+if (mob instanceof Spider) {
+int light = mob.level().getMaxLocalRawBrightness(mob.blockPosition());
+return light >= 12;
+}
+if (mob instanceof Drowned) {
+boolean isDeepWater = mob.isInWater() && mob.level().getBlockState(mob.blockPosition().above()).getFluidState().isSource();
+boolean isNight = !mob.level().isDay();
+return !isNight && !isDeepWater;
+}
+return false;
+}
+public static boolean isStealthEnemy(Mob mob) {
+if (!(mob instanceof Enemy)) return false;
+if (isVanillaConditionalOrNeutral(mob)) return false;
+return true;
+}
+private static boolean isHoldingUnsilencedTaczGun(Player player) {
+var stack = player.getMainHandItem();
+if (stack.isEmpty()) return false;
+ResourceLocation key = ForgeRegistries.ITEMS.getKey(stack.getItem());
+if (key == null || !key.toString().toLowerCase(Locale.ROOT).contains("tacz")) return false;
+if (!stack.hasTag()) return true;
+String nbt = stack.getTag().toString().toLowerCase(Locale.ROOT);
+return !nbt.contains("silencer") && !nbt.contains("suppressor") && !nbt.contains("muffler");
+}
+public static void handleServerGunshot(ServerPlayer shooter) {
+if (shooter == null || !isHoldingUnsilencedTaczGun(shooter)) return;
+ServerLevel level = shooter.serverLevel();
+Vec3 pos = shooter.position();
+RECENT_LOUD_SOUND.put(shooter.getUUID(), level.getGameTime());
+AABB neutralBox = shooter.getBoundingBox().inflate(64.0);
+for (Mob mob : level.getEntitiesOfClass(Mob.class, neutralBox)) {
+if (isVanillaConditionalOrNeutral(mob) && !isReallyProvokedByPlayer(mob, shooter)) {
+clearFakeLastHurtBy(mob, shooter);
+clearExternalGunshotAggro(mob, shooter);
+}
+}
+double radius = 48.0;
+AABB box = new AABB(pos.x - radius, pos.y - 24, pos.z - radius, pos.x + radius, pos.y + 24, pos.z + radius);
+for (Mob mob : level.getEntitiesOfClass(Mob.class, box)) {
+if (!mob.isAlive() || !isStealthEnemy(mob)) continue;
+MobStealthData data = getMobData(mob, shooter);
+data.lastKnownPos = pos;
+data.investigateTicks = 120;
+if (data.state < 2) {
+data.state = 1;
+data.suspicion = Math.max(data.suspicion, 85);
+mob.getLookControl().setLookAt(pos.x, pos.y + 1.0, pos.z, 30.0F, 30.0F);
+mob.getNavigation().moveTo(pos.x, pos.y, pos.z, 1.25);
+}
+}
+}
+        @SubscribeEvent
     public void onBulletSpawn(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide()) return;
         Entity entity = event.getEntity();
@@ -587,122 +573,113 @@ public class FarCryStealthMod {
                 if (isVanillaConditionalOrNeutral(mob)) {
                     SERVER_MOB_DATA.remove(pairKey(mob, player));
                     if (isBabyBlockedFromAttacking(mob)) {
-                        clearFakeLastHurtBy(mob, player);
-                        clearExternalGunshotAggro(mob, player);
-                    } else if (justShot && !isReallyProvokedByPlayer(mob, player)) {
-                        clearFakeLastHurtBy(mob, player);
-                        clearExternalGunshotAggro(mob, player);
-                    } else if (isReallyProvokedByPlayer(mob, player)) {
-                        boolean stillAngry = (mob.getTarget() == player)
-                                || (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
-                                || (mob.getLastHurtByMob() == player);
-                        if (!stillAngry && mob instanceof AbstractPiglin piglin) {
-                            try {
-                                Optional<UUID> angry = piglin.getBrain().getMemory(MemoryModuleType.ANGRY_AT);
-                                stillAngry = angry.isPresent() && angry.get().equals(player.getUUID());
-                            } catch (Exception ignored) {
-                            }
-                        }
-                        if (!stillAngry) {
-                            REAL_DAMAGE_PROVOCATIONS.remove(pairKey(mob, player));
-                        }
-                    }
-                    continue;
-                }
-
-                if (!isStealthEnemy(mob)) {
-                    SERVER_MOB_DATA.remove(pairKey(mob, player));
-                    continue;
-                }
-
-                MobStealthData data = getMobData(mob, player);
-
-                if (now % 2 != 0) {
-                    if (data.state > 0 || data.suspicion > 0) {
-                        arcs.add(new DetectionArcData(mob.getId(), mob.getX(), mob.getZ(), data.suspicion, data.state));
-                    }
-                    continue;
-                }
-
-                double followRange = mob.getAttributeValue(Attributes.FOLLOW_RANGE);
-                double dist = mob.distanceTo(player);
-                boolean isCrawling = CRAWLING_PLAYERS.getOrDefault(player.getUUID(), false);
-                boolean inTallGrass = isPlayerInTallGrass(player);
-                boolean isSneaking = player.isCrouching() || isCrawling;
-
-                double effectiveRange = followRange;
-                if (inTallGrass && isSneaking) {
-                    effectiveRange = 2.5;
-                } else if (inTallGrass || isCrawling) {
-                    effectiveRange *= 0.4;
-                } else if (isSneaking) {
-                    effectiveRange *= 0.75;
-                }
-
-                boolean visibleNow = !player.isCreative() && !player.isSpectator()
-                        && dist <= effectiveRange
-                        && isWithinVisionCone(mob, player)
-                        && hasDirectLineOfSight(mob, player);
-
-                if (visibleNow) {
-                    data.lastKnownPos = player.position();
-                    data.lostSightTicks = 0;
-                    data.investigateTicks = 0;
-                    if (data.state < 2) {
-                        int speed = (inTallGrass && isSneaking) ? 10 : (dist < 6.0 ? 25 : 12);
-                        data.suspicion += speed;
-                        data.state = 1;
-                        mob.getLookControl().setLookAt(player, 30.0F, 30.0F);
-                        if (data.suspicion >= 100) {
-                            data.suspicion = 100;
-                            data.state = 2;
-                            mob.setTarget(player);
-                        }
-                    } else {
-                        mob.setTarget(player);
-                    }
-                } else {
-                    if (data.state == 2) {
-                        if (mob.getTarget() == player) {
-                            mob.setTarget(null);
-                        }
-                        data.lostSightTicks += 2;
-                        if (data.lastKnownPos != null) {
-                            mob.getNavigation().moveTo(data.lastKnownPos.x, data.lastKnownPos.y, data.lastKnownPos.z, 1.2);
-                        }
-                        if (data.lostSightTicks >= 16) {
-                            data.state = 1;
-                            data.suspicion = 85;
-                            data.investigateTicks = 80;
-                        }
-                    } else if (data.state == 1) {
-                        if (data.lastKnownPos != null && mob.distanceToSqr(data.lastKnownPos) > 2.5) {
-                            mob.getNavigation().moveTo(data.lastKnownPos.x, data.lastKnownPos.y, data.lastKnownPos.z, 1.2);
-                        }
-                        if (data.investigateTicks > 0) {
-                            data.investigateTicks -= 2;
-                            if (data.lastKnownPos != null && mob.distanceToSqr(data.lastKnownPos) <= 4.0) {
-                                data.investigateTicks = 0;
-                            }
-                        } else {
-                            data.suspicion -= 4;
-                            if (data.suspicion <= 0) {
-                                data.suspicion = 0;
-                                data.state = 0;
-                                data.lastKnownPos = null;
-                            }
-                        }
-                    }
-                }
-
-                if (data.state > 0 || data.suspicion > 0) {
-                    arcs.add(new DetectionArcData(mob.getId(), mob.getX(), mob.getZ(), data.suspicion, data.state));
-                }
-            }
-            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncDetectionPacket(arcs));
-        }
-    }
-
+clearFakeLastHurtBy(mob, player);
+clearExternalGunshotAggro(mob, player);
+} else if (justShot && !isReallyProvokedByPlayer(mob, player)) {
+clearFakeLastHurtBy(mob, player);
+clearExternalGunshotAggro(mob, player);
+} else if (isReallyProvokedByPlayer(mob, player)) {
+boolean stillAngry = (mob.getTarget() == player)
+|| (mob instanceof NeutralMob neutral && player.getUUID().equals(neutral.getPersistentAngerTarget()))
+|| (mob.getLastHurtByMob() == player);
+if (!stillAngry && mob instanceof AbstractPiglin piglin) {
+try {
+Optional angry = piglin.getBrain().getMemory(MemoryModuleType.ANGRY_AT);
+stillAngry = angry.isPresent() && angry.get().equals(player.getUUID());
+} catch (Exception ignored) {
+}
+}
+if (!stillAngry) {
+REAL_DAMAGE_PROVOCATIONS.remove(pairKey(mob, player));
+}
+}
+continue;
+}
+if (!isStealthEnemy(mob)) {
+SERVER_MOB_DATA.remove(pairKey(mob, player));
+continue;
+}
+MobStealthData data = getMobData(mob, player);
+if (now % 2 != 0) {
+if (data.state > 0 || data.suspicion > 0) {
+arcs.add(new DetectionArcData(mob.getId(), mob.getX(), mob.getZ(), data.suspicion, data.state));
+}
+continue;
+}
+double followRange = mob.getAttributeValue(Attributes.FOLLOW_RANGE);
+double dist = mob.distanceTo(player);
+boolean isCrawling = CRAWLING_PLAYERS.getOrDefault(player.getUUID(), false);
+boolean inTallGrass = isPlayerInTallGrass(player);
+boolean isSneaking = player.isCrouching() || isCrawling;
+double effectiveRange = followRange;
+if (inTallGrass && isSneaking) {
+effectiveRange = 2.5;
+} else if (inTallGrass || isCrawling) {
+effectiveRange *= 0.4;
+} else if (isSneaking) {
+effectiveRange *= 0.75;
+}
+boolean visibleNow = !player.isCreative() && !player.isSpectator()
+&& dist <= effectiveRange
+&& isWithinVisionCone(mob, player)
+&& hasDirectLineOfSight(mob, player);
+if (visibleNow) {
+data.lastKnownPos = player.position();
+data.lostSightTicks = 0;
+data.investigateTicks = 0;
+if (data.state < 2) {
+int speed = (inTallGrass && isSneaking) ? 10 : (dist < 6.0 ? 25 : 12);
+data.suspicion += speed;
+data.state = 1;
+mob.getLookControl().setLookAt(player, 30.0F, 30.0F);
+if (data.suspicion >= 100) {
+data.suspicion = 100;
+data.state = 2;
+mob.setTarget(player);
+}
+} else {
+mob.setTarget(player);
+}
+} else {
+if (data.state == 2) {
+if (mob.getTarget() == player) {
+mob.setTarget(null);
+}
+data.lostSightTicks += 2;
+if (data.lastKnownPos != null) {
+mob.getNavigation().moveTo(data.lastKnownPos.x, data.lastKnownPos.y, data.lastKnownPos.z, 1.2);
+}
+if (data.lostSightTicks >= 16) {
+data.state = 1;
+data.suspicion = 85;
+data.investigateTicks = 80;
+}
+} else if (data.state == 1) {
+if (data.lastKnownPos != null && mob.distanceToSqr(data.lastKnownPos) > 2.5) {
+mob.getNavigation().moveTo(data.lastKnownPos.x, data.lastKnownPos.y, data.lastKnownPos.z, 1.2);
+}
+if (data.investigateTicks > 0) {
+data.investigateTicks -= 2;
+if (data.lastKnownPos != null && mob.distanceToSqr(data.lastKnownPos) <= 4.0) {
+data.investigateTicks = 0;
+}
+} else {
+data.suspicion -= 4;
+if (data.suspicion <= 0) {
+data.suspicion = 0;
+data.state = 0;
+data.lastKnownPos = null;
+}
+}
+}
+}
+if (data.state > 0 || data.suspicion > 0) {
+arcs.add(new DetectionArcData(mob.getId(), mob.getX(), mob.getZ(), data.suspicion, data.state));
+}
+}
+CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new SyncDetectionPacket(arcs));
+}
+}
     private static Player resolveAttackerPlayer(DamageSource source, LivingEntity target) {
         Entity sourceEntity = source.getEntity();
         if (sourceEntity instanceof Player p) return p;
@@ -870,7 +847,6 @@ public class FarCryStealthMod {
             }
         }
     }
-
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onAnyLivingAttack(LivingAttackEvent event) {
         LivingEntity victim = event.getEntity();
@@ -1057,7 +1033,10 @@ public class FarCryStealthMod {
             return getToggleText(tr("Индикатор видимости", "Visibility Indicator"), CLIENT_SHOW_VISIBILITY_INDICATOR);
         }
 
-        private Component getStealthTextButtonText() { return getToggleText(tr("Надпись [ СКРЫТ ]", "[ HIDDEN ] Text"), CLIENT_SHOW_STEALTH_TEXT); }
+        private Component getStealthTextButtonText() {
+            return getToggleText(tr("Надпись [ СКРЫТ ]", "[ HIDDEN ] Text"), CLIENT_SHOW_STEALTH_TEXT);
+        }
+
         private Component getMobIconsButtonText() {
             return getToggleText(tr("Значки (? / !) над мобами", "Mob (? / !) Icons"), CLIENT_SHOW_MOB_ICONS);
         }
@@ -1129,50 +1108,49 @@ public class FarCryStealthMod {
             );
 
             this.addRenderableWidget(Button.builder(Component.literal("◀"), btn -> {
-                scaleSlider.setFromScale(CLIENT_INDICATOR_SCALE - 0.05F);
-            }).bounds(centerX - btnWidth / 2, sliderY, arrowWidth, btnHeight).build());
+scaleSlider.setFromScale(CLIENT_INDICATOR_SCALE - 0.05F);
+}).bounds(centerX - btnWidth / 2, sliderY, arrowWidth, btnHeight).build());
+this.addRenderableWidget(scaleSlider);
+this.addRenderableWidget(Button.builder(Component.literal("▶"), btn -> {
+scaleSlider.setFromScale(CLIENT_INDICATOR_SCALE + 0.05F);
+}).bounds(centerX + btnWidth / 2 - arrowWidth, sliderY, arrowWidth, btnHeight).build());
+this.addRenderableWidget(Button.builder(getStealthTextButtonText(), btn -> {
+CLIENT_SHOW_STEALTH_TEXT = !CLIENT_SHOW_STEALTH_TEXT;
+btn.setMessage(getStealthTextButtonText());
+saveFieldsToConfig();
+}).bounds(centerX - btnWidth / 2, startY + stepY * 2, btnWidth, btnHeight).build());
+this.addRenderableWidget(Button.builder(getMobIconsButtonText(), btn -> {
+CLIENT_SHOW_MOB_ICONS = !CLIENT_SHOW_MOB_ICONS;
+btn.setMessage(getMobIconsButtonText());
+saveFieldsToConfig();
+}).bounds(centerX - btnWidth / 2, startY + stepY * 3, btnWidth, btnHeight).build());
+this.addRenderableWidget(Button.builder(getVisionButtonText(), btn -> {
+CLIENT_DEBUG_VISION = !CLIENT_DEBUG_VISION;
+btn.setMessage(getVisionButtonText());
+saveFieldsToConfig();
+}).bounds(centerX - btnWidth / 2, startY + stepY * 4, btnWidth, btnHeight).build());
+this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, btn -> {
+saveFieldsToConfig();
+if (this.minecraft != null) {
+this.minecraft.setScreen(this.parent);
+}
+}).bounds(centerX - 100, startY + stepY * 5 + 10, 200, btnHeight).build());
+}
+@Override
+public void onClose() {
+saveFieldsToConfig();
+super.onClose();
+}
+@Override
+public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+this.renderBackground(guiGraphics);
+guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 106, 0xFFFFFF);
+super.render(guiGraphics, mouseX, mouseY, partialTick);
+}
+}
 
-            this.addRenderableWidget(scaleSlider);
-
-            this.addRenderableWidget(Button.builder(Component.literal("▶"), btn -> {
-                scaleSlider.setFromScale(CLIENT_INDICATOR_SCALE + 0.05F);
-            }).bounds(centerX + btnWidth / 2 - arrowWidth, sliderY, arrowWidth, btnHeight).build());
-
-            this.addRenderableWidget(Button.builder(getStealthTextButtonText(), btn -> { CLIENT_SHOW_STEALTH_TEXT = !CLIENT_SHOW_STEALTH_TEXT; btn.setMessage(getStealthTextButtonText()); saveFieldsToConfig(); }).bounds(centerX - btnWidth / 2, startY + stepY * 2, btnWidth, btnHeight).build());
-            this.addRenderableWidget(Button.builder(getMobIconsButtonText(), btn -> {
-                CLIENT_SHOW_MOB_ICONS = !CLIENT_SHOW_MOB_ICONS;
-                btn.setMessage(getMobIconsButtonText());
-                saveFieldsToConfig();
-            }).bounds(centerX - btnWidth / 2, startY + stepY * 3, btnWidth, btnHeight).build());
-
-            this.addRenderableWidget(Button.builder(getVisionButtonText(), btn -> {
-                CLIENT_DEBUG_VISION = !CLIENT_DEBUG_VISION;
-                btn.setMessage(getVisionButtonText());
-                saveFieldsToConfig();
-            }).bounds(centerX - btnWidth / 2, startY + stepY * 4, btnWidth, btnHeight).build());
-
-            this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, btn -> {
-                saveFieldsToConfig();
-                if (this.minecraft != null) {
-                    this.minecraft.setScreen(this.parent);
-                }
-            }).bounds(centerX - 100, startY + stepY * 5 + 10, 200, btnHeight).build());
-        }
-
-        @Override
-        public void onClose() {
-            saveFieldsToConfig();
-            super.onClose();
-        }
-
-        @Override
-        public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-            this.renderBackground(guiGraphics);
-            guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 106, 0xFFFFFF);
-            super.render(guiGraphics, mouseX, mouseY, partialTick);
-        }
-    }
-
+### Остаток — Часть 3 из 3 (конец файла)
+```java
     public static class ClientEvents {
         public static final KeyMapping CRAWL_KEY = new KeyMapping("key.farcry_stealth.crawl", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, "key.categories.movement");
         private static long lastGunshotSentMs = 0L;
@@ -1362,32 +1340,30 @@ public class FarCryStealthMod {
                     drawArcStrip(buffer, tesselator, mat, radius, thickness, currentHalfSpan, r, g, b, a);
 
                     buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-                    buffer.vertex(mat, -5.0F, -radius, 0).color(r, g, b, a).endVertex();
-                    buffer.vertex(mat, 5.0F, -radius, 0).color(r, g, b, a).endVertex();
-                    buffer.vertex(mat, 0.0F, -(radius + 6.0F), 0).color(r, g, b, a).endVertex();
-                    tesselator.end();
-
-                    poseStack.popPose();
-                }
-                RenderSystem.disableBlend();
-            });
-        }
-
-        private static void drawArcStrip(BufferBuilder buffer, Tesselator tesselator, Matrix4f mat, float radius, float thickness, float halfSpan, float r, float g, float b, float a) {
-            int steps = 20;
-            buffer.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
-            for (int i = 0; i <= steps; i++) {
-                float angle = -halfSpan + (2.0F * halfSpan * i / steps);
-                float sin = Mth.sin(angle);
-                float cos = Mth.cos(angle);
-                float xOuter = sin * (radius + thickness);
-                float yOuter = -cos * (radius + thickness);
-                float xInner = sin * radius;
-                float yInner = -cos * radius;
-                buffer.vertex(mat, xOuter, yOuter, 0).color(r, g, b, a).endVertex();
-                buffer.vertex(mat, xInner, yInner, 0).color(r, g, b, a).endVertex();
-            }
-            tesselator.end();
-        }
-    }
+buffer.vertex(mat, -5.0F, -radius, 0).color(r, g, b, a).endVertex();
+buffer.vertex(mat, 5.0F, -radius, 0).color(r, g, b, a).endVertex();
+buffer.vertex(mat, 0.0F, -(radius + 6.0F), 0).color(r, g, b, a).endVertex();
+tesselator.end();
+poseStack.popPose();
+}
+RenderSystem.disableBlend();
+});
+}
+private static void drawArcStrip(BufferBuilder buffer, Tesselator tesselator, Matrix4f mat, float radius, float thickness, float halfSpan, float r, float g, float b, float a) {
+int steps = 20;
+buffer.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+for (int i = 0; i <= steps; i++) {
+float angle = -halfSpan + (2.0F * halfSpan * i / steps);
+float sin = Mth.sin(angle);
+float cos = Mth.cos(angle);
+float xOuter = sin * (radius + thickness);
+float yOuter = -cos * (radius + thickness);
+float xInner = sin * radius;
+float yInner = -cos * radius;
+buffer.vertex(mat, xOuter, yOuter, 0).color(r, g, b, a).endVertex();
+buffer.vertex(mat, xInner, yInner, 0).color(r, g, b, a).endVertex();
+}
+tesselator.end();
+}
+}
 }
