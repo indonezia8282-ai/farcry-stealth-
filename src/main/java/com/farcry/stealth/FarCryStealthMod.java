@@ -1104,7 +1104,7 @@ public class FarCryStealthMod {
         protected void init() {
             syncConfigToFields();
             int centerX = this.width / 2;
-            int startY = this.height / 2 - 70;
+            int startY = this.height / 2 - 82;
             int btnWidth = 260;
             int btnHeight = 20;
             int stepY = 26;
@@ -1168,7 +1168,7 @@ public class FarCryStealthMod {
         @Override
         public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
             this.renderBackground(guiGraphics);
-            guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 95, 0xFFFFFF);
+            guiGraphics.drawCenteredString(this.font, this.title, this.width / 2, this.height / 2 - 106, 0xFFFFFF);
             super.render(guiGraphics, mouseX, mouseY, partialTick);
         }
     }
